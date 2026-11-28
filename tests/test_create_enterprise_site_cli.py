@@ -87,6 +87,22 @@ class TestStdlibScaffoldingDecoupling:
         assert result.returncode == 0, result.stderr
         assert "STDLIB_OK" in result.stdout
 
+    def test_submodule_import_does_not_shadow_registry_singleton(self):
+        script = (
+            "import os; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'enterprise_website.settings'); "
+            "from plugin_registry.registry import get_active_api_urlpatterns, registry as direct_registry; "
+            "from plugin_registry import registry; "
+            "assert registry is direct_registry, f'Expected singleton, got {registry!r}'; "
+            "assert hasattr(registry, 'autodiscover') and hasattr(registry, 'get_plugin'); "
+            "assert callable(get_active_api_urlpatterns); "
+            "print('SINGLETON_OK')"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=str(REPO_ROOT), capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, result.stderr
+        assert "SINGLETON_OK" in result.stdout
+
 
 class TestCliRunnerParity:
     """Verify pure-stdlib `cli_runner.execute_scaffolding` matches `manage.py create_site` behavior."""
