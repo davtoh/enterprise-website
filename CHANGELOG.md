@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-19] chore: Clean up regress-audit test budgets, scaffolding defaults, and docs
+- **Type**: chore
+- **Summary**: Split test_cms, test_plugin_registry, and test_video_gallery under 350L; refactored long CMS, video gallery, and ERP test functions <= 40L; removed hardcoded defaults from settings_renderers.py; synced AGENTS.md and docs/ARCHITECTURE.md.
+- **Files** (14):
+  - `.TODO/regress_audit_cleanup.md`
+  - `AGENTS.md`
+  - `CHANGELOG.md`
+  - `docs/ARCHITECTURE.md`
+  - `plugin_registry/scaffolding/renderers.py`
+  - `plugin_registry/scaffolding/settings_renderers.py`
+  - `tests/erp/test_invoices_and_pdf.py`
+  - `tests/erp/test_products_and_inventory.py`
+  - ... (+6 more)
+- **Verification**: python -m pytest -q (528 passed)
+
 ## [2026-11-19] feat: Milestone 18.3: CI Package Build, Executable Docs & Sign-Off
 - **Type**: feat
 - **Summary**: Added editable CLI install and smoke test to GitHub Actions CI, documented create-enterprise-site quickstart and Scenario Combinations Matrix in README.md and documentation/create_site.md, marked Milestone 18 complete in milestone_plan.md, and added pyproject/version/doc-flag-parity tests.
@@ -119,21 +134,6 @@
   - `requirements/base.txt`
   - ... (+4 more)
 - **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/
-
-## [2026-11-16] feat: Step 4 Milestone 3: ActionItem Promotion & SiteUser Locale/Timezone Sync
-- **Type**: feat
-- **Summary**: Promoted Todo to ActionItem with GenericForeignKey, linked contact leads in home/services.py, and synced SiteUser preferred_language and timezone.
-- **Files** (19):
-  - `enterprise_website/settings/base.py`
-  - `enterprise_website/urls.py`
-  - `home/services.py`
-  - `language_management/views.py`
-  - `tests/test_home.py`
-  - `tests/test_timezone_management.py`
-  - `tests/test_todo.py`
-  - `tests/test_user_management.py`
-  - ... (+11 more)
-- **Verification**: pytest tests/test_video_gallery.py tests/test_polls.py tests/test_todo.py tests/crm/ tests/erp/ tests/test_timezone_management.py tests/test_user_management.py tests/test_home.py tests/test_cms.py
 
 ## [2026-11-15] feat: Step 4 Milestone 2: ERP Modular Models, Public Catalog & CRM Invoice Link
 - **Type**: feat

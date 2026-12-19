@@ -27,6 +27,43 @@ def _get_or_create_wagtail_root():
     return root
 
 
+def _build_standard_streamfield_body():
+    return [
+        (
+            "hero",
+            {
+                "heading": "Build Faster",
+                "subheading": "Composable enterprise blocks",
+                "cta_text": "Contact Sales",
+                "cta_url": "/contact/",
+            },
+        ),
+        ("richtext", {"heading": "Overview", "body": "<p>Rich editorial content.</p>"}),
+        (
+            "features",
+            {
+                "heading": "Capabilities",
+                "features": [
+                    {
+                        "icon": "fa-rocket",
+                        "title": "High Speed",
+                        "description": "Cached navigation and clean templates.",
+                    }
+                ],
+            },
+        ),
+        (
+            "cta",
+            {
+                "heading": "Ready to start?",
+                "body": "Talk to our team today.",
+                "button_text": "Get Started",
+                "button_url": "/contact/",
+            },
+        ),
+    ]
+
+
 @pytest.mark.django_db
 class TestWagtailCMSSetup:
     """Tests for Wagtail core routing, plugin registration, and i18n configuration."""
@@ -61,46 +98,7 @@ class TestCMSPagesAndBlocks:
             title=f"Solutions ({theme_name})",
             slug=f"solutions-{theme_name}",
             intro="Enterprise modular platform",
-            body=[
-                (
-                    "hero",
-                    {
-                        "heading": "Build Faster",
-                        "subheading": "Composable enterprise blocks",
-                        "cta_text": "Contact Sales",
-                        "cta_url": "/contact/",
-                    },
-                ),
-                (
-                    "richtext",
-                    {
-                        "heading": "Overview",
-                        "body": "<p>Rich editorial content.</p>",
-                    },
-                ),
-                (
-                    "features",
-                    {
-                        "heading": "Capabilities",
-                        "features": [
-                            {
-                                "icon": "fa-rocket",
-                                "title": "High Speed",
-                                "description": "Cached navigation and clean templates.",
-                            }
-                        ],
-                    },
-                ),
-                (
-                    "cta",
-                    {
-                        "heading": "Ready to start?",
-                        "body": "Talk to our team today.",
-                        "button_text": "Get Started",
-                        "button_url": "/contact/",
-                    },
-                ),
-            ],
+            body=_build_standard_streamfield_body(),
         )
         root.add_child(instance=page)
         page.save_revision().publish()
@@ -274,170 +272,3 @@ class TestCMSSeedingAndNavigation:
         header_src = Path(settings.BASE_DIR, f"templates/themes/{theme_name}/partials/header.html").read_text(encoding="utf-8")
         assert "!important" not in header_src
         assert 'style="' not in header_src
-
-
-@pytest.mark.django_db
-class TestComposablePluginStreamBlocks:
-    """Tests for AppPlugin v2 StreamField block registration and multi-theme rendering."""
-
-    def test_registry_get_active_stream_blocks_respects_enabled_state(self):
-        from django.core.cache import cache
-        from plugin_registry.models import PluginState
-
-        active_names = [name for name, _ in registry.get_active_stream_blocks()]
-        assert "video_gallery" in active_names
-        assert "poll" in active_names
-
-        PluginState.objects.update_or_create(slug="video_gallery", defaults={"is_enabled": False})
-        cache.clear()
-        try:
-            filtered_names = [name for name, _ in registry.get_active_stream_blocks()]
-            assert "video_gallery" not in filtered_names
-            assert "poll" in filtered_names
-        finally:
-            PluginState.objects.filter(slug="video_gallery").delete()
-            cache.clear()
-
-    @pytest.mark.parametrize("theme_name", ["bootstrap5", "tailwind", "minimal"])
-    def test_standard_page_renders_video_gallery_and_poll_blocks_across_themes(self, client, theme_name):
-        from pathlib import Path
-        from django.utils import timezone
-        from polls.models import Choice, Question
-        from video_gallery.models import VideoGallery, VideoItem
-
-        gallery = VideoGallery.objects.create(
-            name="CMS Feature Demos",
-            slug=f"cms-feature-demos-{theme_name}",
-            is_active=True,
-            is_public=True,
-            requires_staff=False,
-        )
-        VideoItem.objects.create(
-            gallery=gallery,
-            title="Public Demo Reel",
-            embed_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            is_public=True,
-            requires_staff=False,
-        )
-        VideoItem.objects.create(
-            gallery=gallery,
-            title="Hidden Staff Clip",
-            embed_url="https://www.youtube.com/watch?v=9bZkp7q19f0",
-            is_public=False,
-            requires_staff=True,
-        )
-
-        question = Question.objects.create(
-            question_text="Which deployment mode do you prefer?",
-            pub_date=timezone.now(),
-            opened=True,
-        )
-        Choice.objects.create(question=question, choice_text="Kubernetes", votes=3)
-        Choice.objects.create(question=question, choice_text="Docker Compose", votes=2)
-
-        root = _get_or_create_wagtail_root()
-        page = StandardPage(
-            title=f"Showcase {theme_name}",
-            slug=f"showcase-{theme_name}",
-            intro="Cross-app composable blocks",
-            body=[
-                (
-                    "video_gallery",
-                    {
-                        "heading": "Featured Videos",
-                        "gallery_slug": gallery.slug,
-                        "max_items": 3,
-                    },
-                ),
-                (
-                    "poll",
-                    {
-                        "heading": "Community Poll",
-                        "question_id": question.id,
-                    },
-                ),
-            ],
-        )
-        root.add_child(instance=page)
-        page.save_revision().publish()
-
-        response = client.get(f"{page.url}?theme={theme_name}")
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-        assert "Featured Videos" in html
-        assert "Public Demo Reel" in html
-        assert "Hidden Staff Clip" not in html
-        assert "Community Poll" in html
-        assert "Which deployment mode do you prefer?" in html
-        assert "Kubernetes" in html
-        assert f"/polls/{question.id}/vote/" in html
-
-        for tpl_name in ("video_gallery_embed_block.html", "poll_embed_block.html"):
-            tpl_src = Path(settings.BASE_DIR, "cms/templates/cms/blocks", tpl_name).read_text(encoding="utf-8")
-            assert "!important" not in tpl_src
-            assert 'style="' not in tpl_src
-
-    @pytest.mark.parametrize("theme_name", ["bootstrap5", "tailwind", "minimal"])
-    def test_standard_page_renders_product_showcase_block_across_themes(self, client, theme_name):
-        from decimal import Decimal
-        from django.conf import settings
-        from pathlib import Path
-        from cms.models import StandardPage
-        from erp.models import Category, Product
-        from plugin_registry.registry import registry
-
-        block_names = [name for name, _ in registry.get_active_stream_blocks()]
-        assert "product_showcase" in block_names
-
-        cat = Category.objects.create(name=f"Automation-{theme_name}")
-        Product.objects.create(
-            sku=f"SHOW-{theme_name}-1",
-            name=f"Edge Controller {theme_name}",
-            category=cat,
-            public_summary="Real-time industrial edge controller.",
-            unit_price=Decimal("750.00"),
-            is_active=True,
-            is_published=True,
-        )
-        Product.objects.create(
-            sku=f"HIDE-{theme_name}-2",
-            name=f"Hidden Draft Unit {theme_name}",
-            category=cat,
-            is_active=True,
-            is_published=False,
-        )
-
-        root = _get_or_create_wagtail_root()
-        page = StandardPage(
-            title=f"Catalog {theme_name}",
-            slug=f"catalog-{theme_name}",
-            intro="ERP Product Showcase",
-            body=[
-                (
-                    "product_showcase",
-                    {
-                        "heading": "Industrial Catalog",
-                        "category_slug": cat.slug,
-                        "max_items": 4,
-                        "show_prices": True,
-                    },
-                ),
-            ],
-        )
-        root.add_child(instance=page)
-        page.save_revision().publish()
-
-        response = client.get(f"{page.url}?theme={theme_name}")
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-        assert "Industrial Catalog" in html
-        assert f"Edge Controller {theme_name}" in html
-        assert "Real-time industrial edge controller." in html
-        assert "750.00" in html
-        assert f"Hidden Draft Unit {theme_name}" not in html
-
-        tpl_src = Path(settings.BASE_DIR, "cms/templates/cms/blocks/product_showcase_block.html").read_text(
-            encoding="utf-8"
-        )
-        assert "!important" not in tpl_src
-        assert 'style="' not in tpl_src

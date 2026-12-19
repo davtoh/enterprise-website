@@ -1,27 +1,29 @@
 # Enterprise Website — System Architecture, Audit & Evolution Blueprint
 
 > **Purpose:** Authoritative architectural reference, empirical audit, and target evolution blueprint for human developers and future AI agents.
-> **Baseline Verified:** 2026-11-14 | **Stack:** Django 5.2.19 LTS, DRF 3.18.2, django-allauth 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest` (381 passed).
+> **Baseline Verified:** 2026-12-19 | **Stack:** Django 5.2.19 LTS, Wagtail 8.1, `wagtail-localize` 1.14.5, `django-unfold` 0.110.1, DRF 3.18.2 (`drf-spectacular`, `django-filter`, `django-import-export`, `django-htmx`), `django-allauth` 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest` (528 passed).
 
 ---
 
 ## 1. Current Architecture Snapshot
 
 ### 1.1 Codebase Footprint (`diagnose.py arch-map`)
-- **Files Scanned:** 496 | **Total Lines:** 46,076 | **Django Apps:** 18 internal apps (`enterprise_website/settings/apps.py`)
-- **Active Plans (`plan_engine.py discover`):**
-  - `.TODO/multi_theme_architecture_plan.md` (Complete)
-  - `.TODO/coordinated_framework_upgrade_plan.md` (Complete)
-  - `INTELLIGENT_TRACKER_INTEGRATION_PLAN.md`
-  - `milestone_plan.md`
+- **Files Scanned:** 548 | **Total Lines:** 50,845 | **Django Apps:** 19 internal apps (`enterprise_website/settings/apps.py`) plus standalone CLI package `create_enterprise_site`
+- **Plan Ledger (`plan_engine.py discover`):**
+  - `.TODO/platform_evolution_master_roadmap.md` & Steps 1–5 (Phases 1–5 landed)
+  - `.TODO/create_site_scaffolding_wizard.md` & `.TODO/create_enterprise_site_pip_cli.md`
+  - `.TODO/multi_theme_architecture_plan.md` & `.TODO/coordinated_framework_upgrade_plan.md`
+  - `.TODO/regress_audit_cleanup.md` (active cleanup backlog)
 
 | Layer | Applications | Responsibility |
 | :--- | :--- | :--- |
 | **Project Core** | `enterprise_website` (`settings/`, `urls.py`, `asgi.py`, `celery.py`, `routing.py`) | Modular settings (`apps.py`, `base.py`, `integrations.py`, `security.py`, `storage.py`), ASGI/Channels + WSGI, Celery Beat |
-| **Platform Infrastructure** | `plugin_registry`, `menu_management`, `theme_management`, `user_management`, `language_management`, `location_management`, `timezone_management`, `task_runner`, `rest_api`, `custom_tags` | Plugin autodiscovery, DB-backed navbar trees, 3-theme loader & `@layer` contract, `SiteUser` auth + Allauth, Rosetta i18n, Geo master data, TZ middleware, async Celery/WebSocket jobs, DRF endpoint, legacy template tags |
+| **Platform Infrastructure** | `plugin_registry` (`scaffolding/`), `menu_management`, `theme_management`, `user_management`, `language_management`, `location_management`, `timezone_management`, `task_runner`, `rest_api`, `custom_tags` | Plugin autodiscovery (`importlib.metadata` entry points), DB `PluginState` + Unfold Marketplace (`/admin/marketplace/`), `PluginGatingMiddleware`, pure-stdlib `scaffolding`, cached DB navbar trees, 3-theme loader & `@layer` contract, `SiteUser` auth + Allauth, Rosetta i18n, Geo master data, namespaced TZ middleware, async Celery/WebSocket jobs, DRF `/rest_api/` + `/api/v1/` OpenAPI (`drf-spectacular`), legacy template tags |
+| **Content & Portal** | `cms` | Wagtail 8.1 pages (`StandardPage`, `BlogIndexPage`, `BlogPage`), `wagtail-localize` multilingual content, StreamField blocks, menu bridge (`cms/bridge.py`) |
 | **Business Domains** | `crm`, `erp` | Leads/pipeline/sequences/segments/analytics (`crm`), products/inventory/locations/invoices/ReportLab PDFs (`erp`) |
 | **Edge AI & Media** | `intelligent_tracker_hub`, `video_gallery` | HMAC-secured edge AI webhooks, camera telemetry, MJPEG proxy, gate access/whitelist sync, zero-copy evidence gallery |
-| **Showcase / Standalone** | `home`, `polls`, `todo`, `webprogram` | Static marketing pages (`home`), voting polls, HTMX-enabled todo list, Brython client-side Python demo |
+| **Showcase / Standalone** | `home`, `polls`, `todo`, `webprogram` | Marketing pages & CRM lead capture (`home/services.py`), voting polls, HTMX-enabled todo list, Brython client-side Python demo (Labs zone) |
+| **Standalone CLI** | `create_enterprise_site` | Pip-installable pure-stdlib project generator consuming `plugin_registry.scaffolding` |
 
 ### 1.2 High-Level Dependency Topology
 
@@ -34,17 +36,18 @@ flowchart TD
     end
 
     subgraph Platform["Platform Backbone"]
-        Plugins["plugin_registry.AppPlugin"]
+        Plugins["plugin_registry (AppPlugin + PluginState + Marketplace)"]
         Auth["user_management.SiteUser + django-allauth"]
         Geo["location_management (Countries/States/Cities/Location)"]
         TZ["timezone_management.TimezoneMiddleware"]
         I18N["language_management + django-rosetta"]
         Tasks["task_runner (Celery + Channels WebSockets)"]
-        API["rest_api (/rest_api/ DRF)"]
+        API["rest_api (/rest_api/ & /api/v1/ OpenAPI)"]
     end
 
-    subgraph Domains["Business & Edge Domains"]
-        Home["home (Static Marketing Views)"]
+    subgraph Domains["Content, Business & Edge Domains"]
+        CMS["cms (Wagtail Pages, Blog & StreamField)"]
+        Home["home (Marketing, Products & CRM Lead Capture)"]
         CRM["crm (Leads, Contacts, Sequences)"]
         ERP["erp (Products, Stock, Invoices)"]
         Hub["intelligent_tracker_hub (/security/, /api/v1/)"]
@@ -55,9 +58,12 @@ flowchart TD
     Plugins --> Menus
     Plugins --> Loader
     Plugins --> Tasks
+    Plugins --> API
     Templates --> Menus
     Templates --> Loader
 
+    CMS --> Menus
+    CMS --> Plugins
     Auth --> Geo
     Auth --> TZ
     CRM --> Geo
@@ -67,6 +73,9 @@ flowchart TD
     Hub --> Gallery
     Hub --> CRM
     Hub --> Auth
+    Home --> CMS
+    Home --> CRM
+    Home --> ERP
     Showcases --> Plugins
     Home --> Plugins
     I18N --> Tasks
@@ -76,20 +85,22 @@ flowchart TD
 
 | App | Depends On | Depended Upon By | Notes |
 | :--- | :--- | :--- | :--- |
-| `plugin_registry` | None | `menu_management`, `theme_management`, `task_runner`, all `plugin.py` apps | Pure in-memory registry; autodiscovers `<app>.plugin` on `ready()` |
-| `menu_management` | `plugin_registry` | Global templates (`dynamic_menu` context processor) | DB `Menu` + `MenuItem` synced idempotently via `sync_menus` |
+| `plugin_registry` | None (`scaffolding/` is pure stdlib) | `menu_management`, `theme_management`, `task_runner`, `cms`, `rest_api`, `create_enterprise_site`, all `plugin.py` apps | DB `PluginState`, `PluginMarketplaceView` (`/admin/marketplace/`), `PluginGatingMiddleware`, `importlib.metadata` entry points, and `scaffolding` |
+| `cms` | `plugin_registry`, `menu_management`, Wagtail | `home`, `menu_management` (`cms.bridge`) | `StandardPage`, `BlogIndexPage`, `BlogPage`, `wagtail-localize`, optional cross-app block loader |
+| `menu_management` | `plugin_registry`, `cms.bridge` | Global templates (`dynamic_menu` context processor) | Cached DB `Menu` + `MenuItem` (`get_cached_menu_tree`) synced idempotently via `sync_menus` |
 | `theme_management` | `plugin_registry` | Global templates (`ThemeMiddleware`, `ThemeTemplateLoader`) | Precedence: `?theme=` -> session -> cookie -> `SITE_THEME` |
 | `location_management` | `custom_tags.utils` | `user_management`, `crm`, `intelligent_tracker_hub` | Authoritative `Location` site model for physical security & CRM |
-| `timezone_management` | None | `user_management`, `todo` | Session `django_timezone` middleware; no `app_name` in `urls.py` |
+| `timezone_management` | None | `user_management`, `todo` | `app_name = 'timezone_management'` (`timezone_management/urls.py`); active `TimezoneMiddleware` in `settings.base.MIDDLEWARE` |
 | `user_management` | `location_management`, `timezone_management`, `custom_tags.utils` | `task_runner`, `crm`, `erp`, `intelligent_tracker_hub`, `rest_api` | `AUTH_USER_MODEL = 'user_management.SiteUser'` |
-| `language_management` | `plugin_registry`, `task_runner` (task ref), root `utils` | Rosetta, global templates | Services: `catalog_engine.py`, `translator.py` |
+| `language_management` | `plugin_registry`, `task_runner` (task ref) | Rosetta, global templates | Services: `catalog_engine.py`, `translator.py`; `set_language_and_sync_profile` syncs `SiteUser.preferred_language` |
 | `task_runner` | `plugin_registry`, `user_management`, Celery, Channels | `language_management`, `crm`, `erp` | Tracks `TaskJob` and broadcasts WebSocket progress |
-| `crm` | `plugin_registry`, `task_runner`, `location_management`, `user_management` | `intelligent_tracker_hub` | `Contact` stores physical access & face embedding fields |
-| `erp` | `plugin_registry`, `task_runner`, `user_management`, ReportLab | Standalone (`ERPProcurement/Warehouse/Accounting` are stubs) | Atomic `StockMovement`, `Invoice` + PDF |
-| `intelligent_tracker_hub` | `plugin_registry`, `location_management`, `video_gallery`, `crm`, `user_management` | Edge AI Vision Microservice (`intelligent-tracker`) | Most coupled app; maintains separate `/api/v1/` HMAC API |
-| `video_gallery` | `plugin_registry` | `intelligent_tracker_hub` | Referenced by `SecurityEvent.video_evidence` |
-| `home` | `plugin_registry`, `theme_management` | `menu_management` | Zero DB models; static templates only |
-| `polls`, `todo`, `webprogram` | `plugin_registry`; `todo` reads `django_timezone`; `custom_tags` reads `polls.Choice` | `theme_management` (`todo` verifies `plugin_templates`) | Isolated showcase apps |
+| `rest_api` | `plugin_registry`, `user_management`, DRF, `drf-spectacular` | `/rest_api/` & `/api/v1/` consumers | `UserViewSet` (`IsAuthenticated` + staff/self queryset); `v1_urls.py` mounts OpenAPI schema, `intelligent_tracker_hub.api_urls`, and `get_active_api_urlpatterns()` |
+| `crm` | `plugin_registry`, `task_runner`, `location_management`, `user_management` | `intelligent_tracker_hub`, `home`, `erp` | `Contact` stores physical access & face embedding fields; module-level `SecurityClearance` / `PresenceStatus` |
+| `erp` | `plugin_registry`, `task_runner`, `user_management`, `crm`, ReportLab | `home` (`ProductsView`), `cms` | Atomic `StockMovement`, `Invoice` + ReportLab PDF |
+| `intelligent_tracker_hub` | `plugin_registry`, `location_management`, `video_gallery`, `crm`, `user_management` | Edge AI Vision Microservice (`intelligent-tracker`) | Shared HMAC/audit helpers in `api/_helpers.py`; separate `/api/v1/` HMAC API |
+| `video_gallery` | `plugin_registry` | `intelligent_tracker_hub`, `cms` | Referenced by `SecurityEvent.video_evidence`; public/staff isolation enforced |
+| `home` | `plugin_registry`, `theme_management`, `cms.models`, `crm.models`, `erp.models`, `todo.models` | `menu_management` | Zero DB models; integrates Wagtail pages, `ProductsView`, and `ContactView` CRM lead ingestion (`home/services.py`) |
+| `polls`, `todo`, `webprogram` | `plugin_registry`; `todo` reads `django_timezone` | `custom_tags` (`present.py` delegates `show_results` to `polls.templatetags.poll_tags`) | Isolated showcase apps (`webprogram` in Labs zone) |
 
 ---
 
@@ -97,30 +108,31 @@ flowchart TD
 
 ### 2.1 Functional Bugs, Security Risks & Dead Code
 
-| Severity | Area / File | Verified Finding | Recommended Remediation |
+| Status / Severity | Area / File | Verified Finding | Current State / Remaining Remediation |
 | :--- | :--- | :--- | :--- |
-| **HIGH (Privacy / Security)** | `enterprise_website/settings/integrations.py#L73-L75` & `rest_api/urls.py#L37-L43` | `DEFAULT_PERMISSION_CLASSES` uses `DjangoModelPermissionsOrAnonReadOnly`, and `UserViewSet` exposes `SiteUser` fields (`email`, `phone_number`, `birthdate`, `is_staff`, `is_superuser`) on `/rest_api/users/` to anonymous `GET` requests. | Restrict `UserViewSet` to `IsAdminUser` (or `IsAuthenticated` with self-only queryset) and move serializers/viewsets out of `urls.py` into `views.py`/`serializers.py`. |
-| **HIGH (Secret Hygiene)** | `templates/partials/scripts.html#L31`, `enterprise_website/settings/base.py#L24-L34`, `enterprise_website/settings/integrations.py#L111-L114`, `docker-compose.yml#L15,L22` | Commented Google Maps API key string in `scripts.html`; insecure default `SECRET_KEY` and `INTELLIGENT_TRACKER_SECRET_KEY` fallbacks in settings and Compose; legacy `keys.json` fallback. | Remove literal API key comment from `scripts.html`; enforce explicit env-var failure in production (`DEBUG=False`); deprecate `keys.json` per `.agents/rules/security_and_standards.md`. |
-| **MEDIUM (Broken Flow)** | `home/views.py#L57-L66` | `ContactView.post` validates `name`, `email`, `message` and flashes `messages.success`, **but drops the payload** without saving to DB, sending mail, or creating a CRM lead. | Persist contact submissions (or route directly into `crm.Lead` / `crm.Contact` + async notification task via `task_runner`). |
-| **MEDIUM (Dead / Broken View)** | `user_management/views.py#L193-L205` | `upload_pic` is unrouted dead code with a broken body (`m = request; m.model_pic = form.cleaned_data['image']; m.save()`). | Remove `upload_pic` and obsolete `user_management/upload_image_form.html` (or replace with a proper `SiteUser` avatar update view). |
-| **MEDIUM (CMS / Menu Limitation)** | `menu_management/context_processors.py#L52-L59`, `templates/themes/bootstrap5/partials/header.html#L20-L34`, `templates/themes/tailwind/partials/header.html#L19-L42` | `dynamic_menu` queries the DB on every request without caching; theme headers render at most **2 levels** (3rd-level sub-pages are dropped); dropdown parent `<a>` uses `data-bs-toggle="dropdown"` so parent tabs cannot link to their own landing page; `{% trans nav_item.title %}` cannot translate admin-created dynamic page titles. | Cache menu trees per user role/language (invalidate on `MenuItem` save/delete); support recursive/3-level or split-caret dropdowns; back DB titles with model i18n or Wagtail page localization. |
-| **LOW (i18n / Dead Code)** | `webprogram/views.py#L13,L20-L21` | Hardcoded Japanese string `"Brythonを使ったやつ"` without `gettext`; dead `index2` view. | Wrap title in `gettext_lazy` and remove `index2`. |
-| **LOW (Routing & Coupling)** | `timezone_management/urls.py`, `custom_tags/templatetags/present.py#L25`, `language_management/models.py`, `language_management/views.py#L5,L14` | `timezone_management/urls.py` omits `app_name`; `present.py` hardcodes `model.choice_set.all()` (coupling `custom_tags` to `polls`); `LayoutLanguages` model is unused and unregistered in admin; `language_management/views.py` imports unused root `utils.get_referer_view`. | Add `app_name = 'timezone_management'` (updating callers), move `show_results` into `polls/templatetags/`, and prune dead `LayoutLanguages` / unused imports. |
-| **LOW (Packaging / Static Debt)** | `polls/` (`setup.py`, `MANIFEST.in`, `README.rst`), `templates/base.html`, `static/js/vendor/` | Legacy tutorial packaging files remain in `polls/`; root `templates/base.html` still references legacy scripts alongside `templates/themes/*`; `diagnose.py scan` flagged 6 quarantined JS smells inside `static/js/vendor/` (`chart.umd.min.js`, `htmx.min.js`, `jquery-2.2.4.min.js`). | Exclude/ignore third-party minified bundles in `static/js/vendor/` during scans (`dismiss-defect` or scan path filtering), archive `polls` packaging remnants, and retire unused legacy `templates/base.html` once verified unreferenced. |
+| **RESOLVED (Security)** | `rest_api/views.py#L8-L22`, `rest_api/serializers.py`, `rest_api/urls.py` | `UserViewSet` previously lived in `urls.py` and exposed `SiteUser` fields anonymously. | Extracted into `views.py`/`serializers.py`; `UserViewSet` now enforces `IsAuthenticated` with staff/self-only queryset. Global `DEFAULT_PERMISSION_CLASSES` in `settings/integrations.py#L72-L74` remains `DjangoModelPermissionsOrAnonReadOnly`. |
+| **PARTIALLY RESOLVED (Secret Hygiene)** | `templates/partials/scripts.html`, `enterprise_website/settings/base.py`, `integrations.py`, `docker-compose.yml` | Commented Google Maps API key removed from `templates/partials/scripts.html` (24L). | Fallback `SECRET_KEY`, `INTELLIGENT_TRACKER_SECRET_KEY`, `DB_PASSWORD`, and `keys.json` loading remain in `settings/base.py`, `settings/integrations.py`, and `docker-compose.yml`; scaffolding defaults in `plugin_registry/scaffolding/settings_renderers.py` now use pure `os.getenv(..., '')`. |
+| **RESOLVED (Flow)** | `home/views.py#L65-L89` & `home/services.py#L100-L123` | `ContactView.post` previously dropped submitted payloads. | Wired to `ingest_website_contact_submission(...)` to atomically upsert `crm.Contact` (normalized lowercase email), create `crm.Lead` (`LeadSource.WEBSITE`) + `crm.InteractionLog`, and create a follow-up `todo.Todo`. |
+| **MOSTLY RESOLVED (Dead View)** | `user_management/views.py` (190L) | Broken unrouted `upload_pic` view previously remained in `views.py`. | `upload_pic` removed; orphaned `user_management/templates/user_management/upload_image_form.html` still remains on disk. |
+| **RESOLVED (CMS / Menu)** | `menu_management/context_processors.py`, theme headers, `cms/` | Uncached menus, 2-level cap, non-clickable dropdown parents, and no dynamic CMS/blog. | Uses `get_cached_menu_tree` with versioned invalidation; headers support clickable parents + 2-level dropdowns + `section_sidebar`; dynamic multilingual pages/blog backed by Wagtail 8.1 + `wagtail-localize`. |
+| **RESOLVED (i18n / Dead Code)** | `webprogram/views.py` (15L) | Hardcoded Japanese string and unrouted dead `index2` view. | `index2` removed; title wrapped in `_("Brython WebProgram")`. |
+| **PARTIALLY RESOLVED (Routing & Coupling)** | `timezone_management/urls.py`, `custom_tags/templatetags/present.py`, `language_management/views.py`, `language_management/models.py` | Missing `app_name`, `present.py` polling coupling, unused import in `language_management/views.py`, unused `LayoutLanguages`. | `app_name = 'timezone_management'` added (with root fallback alias in `enterprise_website/urls.py`); `present.py` delegates to `polls.templatetags.poll_tags`; unused import removed. `LayoutLanguages` + `LayoutLanguagesForm` remain in `language_management/models.py#L7-L25`. |
+| **LOW (Packaging / Static Debt)** | `polls/` (`setup.py`, `MANIFEST.in`, `README.rst`), `templates/base.html`, `static/js/vendor/` | Legacy tutorial packaging files remain in `polls/`; root `templates/base.html` and third-party minified vendor bundles remain. | Exclude/ignore third-party minified bundles in `static/js/vendor/` during scans, archive `polls` packaging remnants, and retire unused legacy `templates/base.html` once verified unreferenced. |
 
 ### 2.2 Modularity Budget Hotspots (`diagnose.py arch-map --full`)
-- **Files >= 500L (HARD):** `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html` (630L), `static/css/main.css` (4025L), `static/js/slick.js` (2892L), `static/scss/bootstrap/_variables.scss` (894L), `static/scss/theme/_reset.scss` (748L), `static/css/linearicons.css` (536L).
-- **Files 350-499L (WARN):** `intelligent_tracker_hub/models.py` (421L), `language_management/services/translator.py` (419L), `erp/templates/erp/dashboard.html` (410L), `home/templates/home/index.html` (396L), `task_runner/templates/task_runner/job_list.html` (357L).
+- **Files >= 500L (HARD):** 5 vendor/theme static files (`static/css/main.css` 4025L, `static/js/slick.js` 2892L, `static/scss/bootstrap/_variables.scss` 894L, `static/scss/theme/_reset.scss` 748L, `static/css/linearicons.css` 536L). `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html` is resolved (now **12L**).
+- **Files 350-499L (WARN):** `static/scss/bootstrap/_reboot.scss` (482L), `intelligent_tracker_hub/models.py` (421L), `language_management/services/translator.py` (419L), `erp/templates/erp/dashboard.html` (410L), `home/templates/home/index.html` (396L), `task_runner/templates/task_runner/job_list.html` (357L), `static/css/magnific-popup.css` (351L).
 - **Classes > 12 Methods:** `language_management/management/commands/auto_translate.py::Command` (15 methods, 259L).
-- **Functions > 40L (Top Offenders of 39 total):**
-  - `erp/pdf.py::generate_invoice_pdf` (248L)
-  - `intelligent_tracker_hub/api/access_control.py::post` (195L)
+- **Functions > 40L (30 total, down from 39):** Resolved via decomposition: `erp/pdf.py::generate_invoice_pdf` (26L), `menu_management/sync.py::sync_plugin_menus` (file 145L), and edge API handlers extracted to shared `intelligent_tracker_hub/api/_helpers.py`. Top remaining offenders:
   - `crm/tasks.py::process_email_sequences` (137L)
-  - `intelligent_tracker_hub/api/video_evidence.py::post` (135L), `security_events.py::post` (131L), `video_streaming.py::get` (129L)
   - `crm/utils.py::get_crm_analytics_data` (116L)
   - `language_management/services/catalog_engine.py::process_catalog` (115L)
-  - `menu_management/sync.py::sync_plugin_menus` (111L)
-- **Unused Imports:** Reported across 54 files (including `enterprise_website/urls.py`, `home/views.py`, `intelligent_tracker_hub/views.py`, `language_management/views.py`).
+  - `intelligent_tracker_hub/api/whitelist_sync.py::get` (113L)
+  - `language_management/management/commands/auto_translate.py::handle` (110L)
+  - `intelligent_tracker_hub/api/cameras.py::post` (103L)
+  - `intelligent_tracker_hub/views.py::get_context_data` (101L)
+  - `intelligent_tracker_hub/api/streaming.py::generate_synthetic_mjpeg_stream` (89L)
+- **Unused Imports:** Reported across **49 files** (down from 54; `enterprise_website/urls.py`, `home/views.py`, and `language_management/views.py` cleaned; `intelligent_tracker_hub/views.py` still retains unused imports).
 
 ---
 

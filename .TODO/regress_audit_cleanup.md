@@ -18,15 +18,15 @@
 
 ## Cleanup Checklist
 
-- [ ] **tests/test_cms.py**: Split 443L file into focused test modules <= 350L (e.g. core pages/i18n vs StreamField block rendering) and refactor `test_standard_page_renders_streamfield_across_themes` (58L), `test_standard_page_renders_video_gallery_and_poll_blocks_across_themes` (72L), and `test_standard_page_renders_product_showcase_block_across_themes` (58L) to <= 40L each without reducing assertions.
-- [ ] **tests/test_plugin_registry.py**: Split 443L file into focused test modules <= 350L (e.g. registry/gating vs marketplace admin views & menu caching).
-- [ ] **tests/test_video_gallery.py**: Split 443L file into focused test modules <= 350L and refactor `test_public_vs_staff_isolation` (83L) into focused tests/helpers <= 40L each.
-- [ ] **tests/erp/test_invoices_and_pdf.py & tests/erp/test_products_and_inventory.py**: Refactor `test_invoice_crm_backfill_on_save_and_form` (48L) and `test_product_public_catalog_filtering_and_form` (47L) to <= 40L each via shared fixtures/helpers.
-- [ ] **plugin_registry/scaffolding/settings_renderers.py**: Replace hardcoded fallback literals (`'localhost,127.0.0.1'`, `'http://localhost:8000'`, DB ports `'3306'`/`'5432'`) at lines 127, 169, and 190 with pure `os.getenv(...)` lookups using safe empty-string defaults (keeping dev values in `.env.example`), and verify generated projects still pass `manage.py check` and `manage.py migrate`.
-- [ ] **AGENTS.md & docs/ARCHITECTURE.md**: Fix stale symbol references in `AGENTS.md` (`get_active_plugins()` -> `get_enabled_plugins()`/`_get_plugin_states()`, `SiteConfiguration` -> `PluginState`, `CRM service modules` -> `home/services.py`) and update `docs/ARCHITECTURE.md` Sections 1-2 to reflect the landed Phases 1-5 state (19 internal apps, authenticated `UserViewSet`, cleaned `scripts.html`/`user_management`/`webprogram`/`dashboard.html`, `ContactView` CRM ingestion, and `timezone_management` namespace).
+- [x] **tests/test_cms.py**: Split 443L file into focused test modules <= 350L (`tests/test_cms.py` 274L, `tests/test_cms_blocks.py` 182L) and refactored the 3 long theme tests to <= 40L each via shared helpers without reducing assertions.
+- [x] **tests/test_plugin_registry.py**: Split 443L file into focused test modules <= 350L (`tests/test_plugin_registry.py` 249L, `tests/test_plugin_marketplace.py` 205L).
+- [x] **tests/test_video_gallery.py**: Split 443L file into focused test modules <= 350L (`tests/test_video_gallery.py` 193L, `tests/test_video_gallery_views.py` 211L) and refactored `test_public_vs_staff_isolation` into 3 focused tests + `_make_video` helper (all <= 40L).
+- [x] **tests/erp/test_invoices_and_pdf.py & tests/erp/test_products_and_inventory.py**: Refactored `test_invoice_crm_backfill_on_save_and_form` (222L file) and `test_product_public_catalog_filtering_and_form` (225L file) into focused tests <= 40L each via shared helpers.
+- [x] **plugin_registry/scaffolding/settings_renderers.py**: Replaced hardcoded fallback literals (`'localhost,127.0.0.1'`, `'http://localhost:8000'`, DB ports `'3306'`/`'5432'`) with pure `os.getenv(..., '')` lookups (dev values kept in `.env.example` via `plugin_registry/scaffolding/renderers.py`), verified by 56/56 scaffolding tests (`manage.py check` + `manage.py migrate` pass).
+- [x] **AGENTS.md & docs/ARCHITECTURE.md**: Fixed stale symbol references in `AGENTS.md` (`get_active_plugins()` -> `get_enabled_plugins()`/`_get_plugin_states()`, `SiteConfiguration` -> `PluginState`, `CRM service modules` -> `home/services.py`) and updated `docs/ARCHITECTURE.md` Sections 1-2 to reflect the landed Phases 1-5 state (19 internal apps, authenticated `UserViewSet`, cleaned `scripts.html`/`user_management`/`webprogram`/`dashboard.html`, `ContactView` CRM ingestion, `timezone_management` namespace, `528 passed`).
 
 ## Milestone 1: Work through the backlog
 
-- [ ] **.TODO/regress_audit_cleanup.md**: Land every backlog item above and record evidence.
+- [x] **.TODO/regress_audit_cleanup.md**: Land every backlog item above and record evidence.
 
 Verifier: `python -m pytest -q`

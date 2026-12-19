@@ -164,10 +164,8 @@ def test_invoice_views(client, auth_user, test_invoice):
     _test_invoice_update_delete_views(client, created)
 
 
-@pytest.mark.django_db
-def test_invoice_crm_backfill_on_save_and_form():
+def _create_crm_company_and_contact():
     from crm.models import Company, Contact
-    from erp.forms import InvoiceForm
 
     company = Company.objects.create(
         name="Orbital Dynamics",
@@ -181,6 +179,12 @@ def test_invoice_crm_backfill_on_save_and_form():
         email="elena@orbital.example.com",
         company=company,
     )
+    return company, contact
+
+
+@pytest.mark.django_db
+def test_invoice_crm_backfill_on_save():
+    company, contact = _create_crm_company_and_contact()
 
     inv_from_contact = Invoice.objects.create(crm_contact=contact)
     assert inv_from_contact.crm_company == company
@@ -195,27 +199,23 @@ def test_invoice_crm_backfill_on_save_and_form():
     assert inv_from_company.customer_name == "Orbital Dynamics"
     assert inv_from_company.customer_address == "42 Launchpad Blvd, Austin, USA"
 
-    valid_form = InvoiceForm(
-        data={
-            "crm_contact": contact.pk,
-            "issue_date": str(datetime.date.today()),
-            "due_date": str(datetime.date.today() + datetime.timedelta(days=30)),
-            "status": InvoiceStatus.DRAFT,
-            "tax_rate": "0.00",
-            "discount_amount": "0.00",
-        }
-    )
+
+@pytest.mark.django_db
+def test_invoice_form_crm_backfill_validation():
+    from erp.forms import InvoiceForm
+
+    _, contact = _create_crm_company_and_contact()
+    base_data = {
+        "issue_date": str(datetime.date.today()),
+        "due_date": str(datetime.date.today() + datetime.timedelta(days=30)),
+        "status": InvoiceStatus.DRAFT,
+        "tax_rate": "0.00",
+        "discount_amount": "0.00",
+    }
+    valid_form = InvoiceForm(data={**base_data, "crm_contact": contact.pk})
     assert valid_form.is_valid(), valid_form.errors
 
-    invalid_form = InvoiceForm(
-        data={
-            "issue_date": str(datetime.date.today()),
-            "due_date": str(datetime.date.today() + datetime.timedelta(days=30)),
-            "status": InvoiceStatus.DRAFT,
-            "tax_rate": "0.00",
-            "discount_amount": "0.00",
-        }
-    )
+    invalid_form = InvoiceForm(data=base_data)
     assert not invalid_form.is_valid()
     assert "customer_name" in invalid_form.errors
 

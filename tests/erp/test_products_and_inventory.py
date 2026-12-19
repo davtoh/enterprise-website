@@ -170,9 +170,7 @@ def test_stock_movement_views(client, auth_user, test_product, test_location):
 
 
 @pytest.mark.django_db
-def test_product_public_catalog_filtering_and_form(test_category):
-    from erp.forms import ProductForm
-
+def test_product_public_catalog_filtering(test_category):
     pub_active = Product.objects.create(
         sku="PUB-001",
         name="Published Sensor",
@@ -196,9 +194,12 @@ def test_product_public_catalog_filtering_and_form(test_category):
         is_active=False,
         is_published=True,
     )
+    assert list(Product.objects.filter(is_active=True, is_published=True)) == [pub_active]
 
-    public_qs = Product.objects.filter(is_active=True, is_published=True)
-    assert list(public_qs) == [pub_active]
+
+@pytest.mark.django_db
+def test_product_form_public_fields(test_category):
+    from erp.forms import ProductForm
 
     form = ProductForm(
         data={
