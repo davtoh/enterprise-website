@@ -10,6 +10,8 @@ from django.test import Client
 
 from enterprise_website import diagnostic_bridge as bridge
 
+pytestmark = pytest.mark.django_db
+
 OBS_URL = "/api/diagnostics/observation"
 OBS_LIST_URL = "/api/diagnostics/observations"
 HEALTH_URL = "/api/diagnostics/health"

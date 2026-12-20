@@ -86,6 +86,38 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+> **Note (Intel macOS `x86_64` with Python 3.12):** Several pinned late-2026 releases (`autobahn==26.10.1`, `cbor2==6.1.5`, `cryptography==50.0.2`) do not publish `x86_64` macOS wheels and would fall back to slow C/Rust source builds. To install strictly from prebuilt binary wheels without modifying `requirements/base.txt` (Docker/Linux/Windows pins), use:
+>
+> ```bash
+> python3.12 -m venv .venv
+> .venv/bin/python -m pip install --upgrade pip
+> .venv/bin/python - <<'EOF'
+> import pathlib, subprocess, sys, tempfile
+> overrides = {
+>     "autobahn==": "autobahn==24.4.2",
+>     "cbor2==": "cbor2==5.9.0",
+>     "cryptography==": "cryptography==48.0.1",
+>     "pyOpenSSL==": "pyOpenSSL==26.2.0",
+> }
+> lines = []
+> for f in ("requirements/base.txt", "requirements/local.txt"):
+>     for raw in pathlib.Path(f).read_text(encoding="utf-8").splitlines():
+>         s = raw.strip()
+>         if not s or s.startswith("#") or s.startswith("-r"):
+>             continue
+>         lines.append(next((v for k, v in overrides.items() if s.startswith(k)), s))
+> with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+>     tf.write("\n".join(lines) + "\n")
+>     tmp = tf.name
+> try:
+>     sys.exit(subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "-r", tmp]).returncode)
+> finally:
+>     pathlib.Path(tmp).unlink(missing_ok=True)
+> EOF
+> ```
+>
+> Verified with `.venv/bin/python -m pip check`, `manage.py check`, and `pytest` (Python 3.12.14, macOS x86_64).
+
 ---
 
 ### 3. Environment Configuration

@@ -74,6 +74,7 @@ MIDDLEWARE = [
     'timezone_management.middleware.TimezoneMiddleware',
     'theme_management.middleware.ThemeMiddleware',
     'plugin_registry.middleware.PluginGatingMiddleware',
+    'enterprise_website.diagnostic_hud.DiagnosticHudMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     #'django.middleware.cache.FetchFromCacheMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',

@@ -7,6 +7,7 @@ Resolution order: ``SYSTEM_DIAGNOSTICS_DIR`` -> external skill search paths
 """
 
 import importlib
+import json
 import logging
 import os
 from pathlib import Path
@@ -148,16 +149,39 @@ def _max_body_read(method: str, rel_path: str) -> int:
     return MAX_BODY_READ
 
 
-def _readable(host: str) -> bool:
+def is_loopback_client(host: str) -> bool:
+    """Return True when ``host`` is a permitted loopback address."""
     obs = _load_observation_engine()
     hosts = getattr(obs, "LOOPBACK_HOSTS", LOOPBACK_HOSTS)
     return host in hosts
 
 
-def _json_error(code: str, message: str) -> tuple[int, dict[str, str], bytes]:
+def _readable(host: str) -> bool:
+    return is_loopback_client(host)
+
+
+def _json_error(code: str, message: str, status: int = 404) -> tuple[int, dict[str, str], bytes]:
     headers = {"Content-Type": "application/json", CONTRACT_HEADER: CONTRACT_VERSION}
-    body = f'{{"error": "{code}", "message": "{message}"}}'.encode("utf-8")
-    return 404, headers, body
+    body = json.dumps({"error": code, "message": message}).encode("utf-8")
+    return status, headers, body
+
+
+def _dispatch_perf(obs, headers, client_host: str, ws: Path) -> tuple[int, dict[str, str], bytes]:
+    hosts = getattr(obs, "LOOPBACK_HOSTS", LOOPBACK_HOSTS)
+    if client_host not in hosts:
+        return _json_error("forbidden", "loopback clients only", status=403)
+    hdrs = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+    try:
+        import observation_token
+
+        if not observation_token.authorized(ws, hdrs):
+            return _json_error("unauthorized", observation_token.DENIED, status=401)
+    except ImportError:
+        if os.environ.get("FRONTIER_OBS_REQUIRE_TOKEN") == "1":
+            return _json_error("unauthorized", "observation token verifier unavailable", status=401)
+    from enterprise_website import diagnostic_perf
+
+    return diagnostic_perf.handle_perf_request()
 
 
 def handle_diagnostics_request(method, rel_path, query, headers, client_host, body=b"", workspace_root=None):
@@ -169,6 +193,9 @@ def handle_diagnostics_request(method, rel_path, query, headers, client_host, bo
         _warn_missing_engine_once()
         return _json_error("not_found", "diagnostics engine unavailable")
     ws = Path(workspace_root) if workspace_root is not None else _REPO_ROOT
+    norm_path = "/" + str(rel_path or "").strip("/")
+    if str(method or "").upper() == "GET" and norm_path == "/perf":
+        return _dispatch_perf(obs, headers, client_host, ws)
     return obs.handle(method, rel_path, query, headers, client_host, body, ws)
 
 
