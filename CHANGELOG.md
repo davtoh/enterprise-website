@@ -1,5 +1,18 @@
 # Changelog
 
+## [2026-12-20] feat: Observation Connector Docs, Live Conformance & Redirect/Logging Fixes
+- **Type**: feat
+- **Summary**: Documented Wire Contract v1 dev flags in .env.example and documentation/OBSERVATION_CONNECTOR_GUIDE.md (Hybrid vendored engine, token mode, loopback/HMAC rationale, Docker/nginx notes, Scenario Combinations Matrix); added DiagnosticsSafeRedirectMiddleware to prevent Wagtail RedirectMiddleware DB lookups on X-Diagnostics-Contract: 1 404 responses (fixes live 500 on unmigrated SQLite); disabled LOGGING disable_existing_loggers to keep module-level loggers active; added unit test coverage.
+- **Files** (7):
+  - `.TODO/observations_connector.md`
+  - `.env.example`
+  - `documentation/OBSERVATION_CONNECTOR_GUIDE.md`
+  - `enterprise_website/diagnostic_hud.py`
+  - `enterprise_website/settings/base.py`
+  - `enterprise_website/settings/integrations.py`
+  - `tests/test_diagnostics_hud_middleware.py`
+- **Verification**: manage.py check (0 issues), diagnose.py observations verify-connector (CONFORMANT), pytest tests/test_diagnostics_hud_middleware.py tests/test_diagnostics_connector.py -v (22 passed)
+
 ## [2026-12-19] chore: Clean up regress-audit test budgets, scaffolding defaults, and docs
 - **Type**: chore
 - **Summary**: Split test_cms, test_plugin_registry, and test_video_gallery under 350L; refactored long CMS, video gallery, and ERP test functions <= 40L; removed hardcoded defaults from settings_renderers.py; synced AGENTS.md and docs/ARCHITECTURE.md.
@@ -134,18 +147,3 @@
   - `requirements/base.txt`
   - ... (+4 more)
 - **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/
-
-## [2026-11-15] feat: Step 4 Milestone 2: ERP Modular Models, Public Catalog & CRM Invoice Link
-- **Type**: feat
-- **Summary**: Split erp/models.py into erp/models/ package, added Product.is_published/public_summary, ProductShowcaseBlock, dynamic ProductsView catalog, and Invoice CRM backfill.
-- **Files** (16):
-  - `cms/blocks.py`
-  - `erp/forms.py`
-  - `erp/models.py`
-  - `erp/plugin.py`
-  - `erp/views/invoices.py`
-  - `home/templates/home/products.html`
-  - `home/views.py`
-  - `tests/erp/test_invoices_and_pdf.py`
-  - ... (+8 more)
-- **Verification**: pytest tests/erp/ tests/crm/ tests/test_home.py tests/test_cms.py

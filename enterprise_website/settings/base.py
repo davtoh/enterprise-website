@@ -78,7 +78,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     #'django.middleware.cache.FetchFromCacheMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'wagtail.contrib.redirects.middleware.RedirectMiddleware',
+    'enterprise_website.diagnostic_hud.DiagnosticsSafeRedirectMiddleware', # Wrap wagtail.contrib.redirects.middleware.RedirectMiddleware
 ]
 
 TEMPLATES = [

@@ -1139,3 +1139,18 @@
     - `tests/test_timezone_management.py` (4 tests): verified `TimezoneMiddleware` activation with `Asia/Tokyo`, deactivation fallback to default, and `set_timezone` view.
     - `tests/test_plugin_registry.py` (8 tests): verified autodiscovery across all apps, menu hierarchy synchronization, idempotency, URL resolution, permission visibility, and `dynamic_menu` context processor.
     - `tests/test_rest_api.py` (5 tests): verified API root, paginated users list, user details, and dynamic attribute filtering (`?val=username&val=email`).
+
+## [2026-11-15] feat: Step 4 Milestone 2: ERP Modular Models, Public Catalog & CRM Invoice Link
+- **Type**: feat
+- **Summary**: Split erp/models.py into erp/models/ package, added Product.is_published/public_summary, ProductShowcaseBlock, dynamic ProductsView catalog, and Invoice CRM backfill.
+- **Files** (16):
+  - `cms/blocks.py`
+  - `erp/forms.py`
+  - `erp/models.py`
+  - `erp/plugin.py`
+  - `erp/views/invoices.py`
+  - `home/templates/home/products.html`
+  - `home/views.py`
+  - `tests/erp/test_invoices_and_pdf.py`
+  - ... (+8 more)
+- **Verification**: pytest tests/erp/ tests/crm/ tests/test_home.py tests/test_cms.py

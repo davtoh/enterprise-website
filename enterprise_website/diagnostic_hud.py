@@ -122,3 +122,23 @@ class DiagnosticHudMiddleware:
         if _is_injectable_response(response):
             _inject_before_body_close(response, _build_hud_snippet())
         return response
+
+
+def _is_diagnostics_response(response) -> bool:
+    return str(response.get(bridge.CONTRACT_HEADER, "") or "") == bridge.CONTRACT_VERSION
+
+
+class DiagnosticsSafeRedirectMiddleware:
+    """Skip Wagtail redirect DB lookups for Wire Contract v1 diagnostics responses."""
+
+    def __init__(self, get_response):
+        from wagtail.contrib.redirects.middleware import RedirectMiddleware
+
+        self._redirect_mw = RedirectMiddleware(get_response)
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if response.status_code != 404 or _is_diagnostics_response(response):
+            return response
+        return self._redirect_mw.process_response(request, response)

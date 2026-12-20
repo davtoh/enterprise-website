@@ -162,3 +162,38 @@ def test_perf_endpoint_gating_and_payload_shape(settings, monkeypatch, isolate_h
     token = (isolate_hud / ".diagnostics" / "observation_token").read_text(encoding="utf-8").strip()
     authed = client.get(PERF_URL, HTTP_X_FRONTIER_OBS_TOKEN=token)
     assert authed.status_code == 200
+
+
+def test_redirect_middleware_skips_diagnostics_404_responses(rf, monkeypatch):
+    from enterprise_website.diagnostic_hud import DiagnosticsSafeRedirectMiddleware
+
+    calls = []
+
+    class FakeRedirectMiddleware:
+        def __init__(self, get_response):
+            self.get_response = get_response
+
+        def process_response(self, request, response):
+            calls.append(request.path)
+            return response
+
+    monkeypatch.setattr(
+        "wagtail.contrib.redirects.middleware.RedirectMiddleware",
+        FakeRedirectMiddleware,
+    )
+
+    diag_404 = HttpResponse("not found", status=404)
+    diag_404[bridge.CONTRACT_HEADER] = bridge.CONTRACT_VERSION
+    mw = DiagnosticsSafeRedirectMiddleware(lambda _req: diag_404)
+    assert mw(rf.get("/api/diagnostics/observations/OBS-MISSING")).status_code == 404
+    assert calls == []
+
+    normal_404 = HttpResponse("not found", status=404)
+    mw_normal = DiagnosticsSafeRedirectMiddleware(lambda _req: normal_404)
+    assert mw_normal(rf.get("/missing-page/")).status_code == 404
+    assert calls == ["/missing-page/"]
+
+    ok_resp = HttpResponse("ok", status=200)
+    mw_ok = DiagnosticsSafeRedirectMiddleware(lambda _req: ok_resp)
+    assert mw_ok(rf.get("/ok-page/")).status_code == 200
+    assert calls == ["/missing-page/"]
