@@ -66,13 +66,34 @@ def test_vendored_fallback_when_external_skills_absent(client, monkeypatch, tmp_
     monkeypatch.setenv("FRONTIER_DEBUG_OBSERVATIONS", "1")
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "empty_home")
     candidates = bridge._engine_candidates()
-    assert candidates[0] == bridge._VENDORED_SCRIPTS
+    assert candidates[-1] == bridge._VENDORED_SCRIPTS
     assert bridge._resolve_engine_dir() == bridge._VENDORED_SCRIPTS
 
     resp = client.get(HEALTH_URL)
     assert resp.status_code == 200
     assert resp["X-Diagnostics-Contract"] == "1"
     assert resp.json()["contract_version"] == 1
+
+
+def test_external_skill_precedes_vendored_fallback(monkeypatch, tmp_path):
+    ext_scripts = tmp_path / ".claude" / "skills" / "system-diagnostics" / "scripts"
+    ext_scripts.mkdir(parents=True)
+    (ext_scripts / "observation_routes.py").write_text(
+        "LOOPBACK_HOSTS = ('127.0.0.1',)\n"
+        "def handle(method, rel_path, query, headers, client_host, body=b'', workspace=None, env=None):\n"
+        "    return 200, {'Content-Type': 'application/json', 'X-Diagnostics-Contract': '1'}, b'{\"source\":\"external\"}'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("FRONTIER_DEBUG_OBSERVATIONS", "1")
+
+    assert bridge._resolve_engine_dir() == ext_scripts
+    status, headers, payload = bridge.handle_diagnostics_request(
+        "GET", "/health", "", {}, "127.0.0.1", b"", tmp_path
+    )
+    assert status == 200
+    assert headers["X-Diagnostics-Contract"] == "1"
+    assert json.loads(payload)["source"] == "external"
 
 
 def test_system_diagnostics_dir_override_precedence(monkeypatch, tmp_path):

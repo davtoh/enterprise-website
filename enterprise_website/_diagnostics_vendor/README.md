@@ -1,6 +1,12 @@
 # Vendored `system-diagnostics` Observation Engine (Wire Contract v1)
 
-This directory vendors the pure-stdlib runtime modules and HUD assets from the `system-diagnostics` skill so `enterprise_website` supports `/api/diagnostics/*` out of the box in fresh clones and Docker containers—even when `SYSTEM_DIAGNOSTICS_DIR` and external skill directories are absent.
+This directory vendors the pure-stdlib runtime modules and HUD assets from the `system-diagnostics` skill as a **fallback** so `enterprise_website` still supports `/api/diagnostics/*` in fresh clones and Docker containers when `SYSTEM_DIAGNOSTICS_DIR` and external skill directories are absent.
+
+Resolution order in `enterprise_website/diagnostic_bridge.py`:
+
+1. `SYSTEM_DIAGNOSTICS_DIR` (explicit override)
+2. External skill directories (repo ancestors, `~/.claude/skills/`, sibling `system-diagnostics`, `~/.gemini/config/skills/`)
+3. This vendored copy (`enterprise_website/_diagnostics_vendor/scripts`) as offline/clone fallback
 
 ## Contents
 

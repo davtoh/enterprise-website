@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Hybrid Django observation connector for Wire Contract v1 (`/api/diagnostics/*`).
 
-Resolution order: ``SYSTEM_DIAGNOSTICS_DIR`` -> repo-vendored
-``enterprise_website/_diagnostics_vendor/scripts`` -> external skill search paths
-(repo ancestors, ``~/.claude/skills/``, sibling folder, ``~/.gemini/config/skills/``).
+Resolution order: ``SYSTEM_DIAGNOSTICS_DIR`` -> external skill search paths
+(repo ancestors, ``~/.claude/skills/``, sibling folder, ``~/.gemini/config/skills/``)
+-> repo-vendored ``enterprise_website/_diagnostics_vendor/scripts`` fallback.
 """
 
 import importlib
@@ -54,12 +54,12 @@ def _engine_candidates() -> list[Path]:
     override = os.environ.get("SYSTEM_DIAGNOSTICS_DIR", "").strip()
     if override:
         found.append(Path(override))
-    found.append(_VENDORED_SCRIPTS)
     found += [r / ".claude" / "skills" / _SKILL for r in roots]
     found.append(home / ".claude" / "skills" / _SKILL)
     found += [r.parent / _SKILL for r in roots]
     found += [r / "skills" / _SKILL for r in roots]
     found.append(home / ".gemini" / "config" / "skills" / _SKILL)
+    found.append(_VENDORED_SCRIPTS)
     return [_normalize_candidate(c) for c in found]
 
 
