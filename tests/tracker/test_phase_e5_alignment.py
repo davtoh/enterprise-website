@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone as dt_timezone
 import json
+from unittest.mock import MagicMock, patch
 import pytest
 from django.core import mail
 from django.urls import reverse
@@ -7,6 +8,7 @@ from django.utils import timezone
 
 from intelligent_tracker_hub import models as hub_models
 from intelligent_tracker_hub import models_access
+from intelligent_tracker_hub.api._telemetry import build_edge_telemetry_url, is_remote_edge_url
 from intelligent_tracker_hub.notifications import send_visitor_arrival_notification
 from intelligent_tracker_hub.security import (
     WebhookDispatcher,
@@ -215,3 +217,113 @@ def test_send_visitor_arrival_notification_helpers(test_location, test_contacts)
     assert len(mail.outbox) == 1
     assert "[ENGLISH]" in mail.outbox[0].body
     assert "[ESPAÑOL]" in mail.outbox[0].body
+
+
+def test_edge_telemetry_url_validation_and_metadata_guard():
+    """Allows HTTP(S) edge URLs and blocks mock or cloud-metadata targets."""
+    assert is_remote_edge_url("http://192.168.10.20:8000/live/cam-01/") is True
+    assert is_remote_edge_url("mock://") is False
+    assert is_remote_edge_url("http://169.254.169.254/latest/meta-data/") is False
+    assert is_remote_edge_url("http://metadata.google.internal/computeMetadata/v1/") is False
+    cam = hub_models.Camera(camera_id="cam-e5-url", stream_url="http://edge.local:8080/stream/1")
+    assert build_edge_telemetry_url(cam) == "http://edge.local:8080/api/cameras/cam-e5-url/telemetry"
+
+
+def _sample_edge_telemetry_payload() -> dict:
+    return {
+        "fps": 28,
+        "resolution": "2560x1440",
+        "status": "ONLINE",
+        "active_tracks": [
+            {
+                "id": 7, "bbox": [0.1, 0.2, 0.5, 0.4], "centroid": [0.3, 0.3],
+                "ground_pos": [4.2, 1.8], "velocity": [0.2, -0.1], "entity_name": "Alex Rivera",
+                "category": "RESTRICTED", "confidence": 0.96, "dwell_time": 11.4,
+            }
+        ],
+        "zones": [{"name": "Loading Dock", "status": "ALARM", "occupancy": 1}],
+        "tripwires": [{"name": "North Line", "crossings": 2}],
+        "recent_alerts": [{"event_type": "LineCrossAlert", "severity": "HIGH"}],
+    }
+
+
+@pytest.mark.django_db
+def test_live_telemetry_proxies_edge_payload(client, test_location):
+    """Proxies and normalizes upstream edge GET /api/cameras/<id>/telemetry payloads."""
+    hub_models.Camera.objects.create(
+        camera_id="cam-e5-edge", name="Edge Rest Cam", site=test_location,
+        stream_url="http://192.168.10.20:8000/live/cam-e5-edge/",
+        status=hub_models.CameraStatus.ONLINE, last_heartbeat=timezone.now(),
+    )
+    edge_resp = MagicMock(status_code=200)
+    edge_resp.json.return_value = _sample_edge_telemetry_payload()
+    url = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": "cam-e5-edge"})
+    with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=edge_resp) as mock_get:
+        resp = client.get(url)
+    assert resp.status_code == 200
+    mock_get.assert_called_once_with("http://192.168.10.20:8000/api/cameras/cam-e5-edge/telemetry", timeout=1.5)
+    body = resp.json()
+    assert body["source"] == "edge-proxy" and body["fps"] == 28 and body["resolution"] == "2560x1440"
+    assert body["tripwires"] == [{"name": "North Line", "crossings": 2}]
+    assert body["recent_alerts"] == [{"event_type": "LineCrossAlert", "severity": "HIGH"}]
+    track = body["active_tracks"][0]
+    assert track["track_id"] == 7 and track["entity_name"] == "Alex Rivera"
+    assert track["ground_pos"] == [4.2, 1.8] and track["dwell_seconds"] == 11.4 and track["status"] == "intrusion"
+
+
+@pytest.mark.django_db
+def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, test_location):
+    """Falls back to synthetic telemetry on upstream timeout or explicit ?mock=1."""
+    hub_models.Camera.objects.create(
+        camera_id="cam-e5-fb",
+        name="Fallback Cam",
+        site=test_location,
+        stream_url="http://192.168.10.21:8000/live/cam-e5-fb/",
+        status=hub_models.CameraStatus.ONLINE,
+    )
+    url = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": "cam-e5-fb"})
+    with patch("intelligent_tracker_hub.api.streaming.requests.get", side_effect=TimeoutError("edge down")):
+        resp = client.get(url)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["source"] == "synthetic-mock"
+    assert "tripwires" in data and "recent_alerts" in data
+    assert data["active_tracks"][0]["ground_pos"] is not None
+
+    with patch("intelligent_tracker_hub.api.streaming.requests.get") as mock_get:
+        mock_resp = client.get(f"{url}?mock=1")
+    mock_get.assert_not_called()
+    assert mock_resp.status_code == 200
+    assert mock_resp.json()["source"] == "synthetic-mock"
+
+
+@pytest.mark.django_db
+def test_access_ingest_queue_id_deduplication(client, test_location, test_contacts):
+    """Repeated offline outbox flushes sharing queue_id return 200 without duplicates."""
+    url = reverse("intelligent_tracker_api:security_access")
+    dispatcher = WebhookDispatcher(secret_key=get_tracker_secret_key())
+    payload = {
+        "queue_id": "outbox-uuid-e5-001",
+        "site_id": test_location.id,
+        "camera_id": "cam-e5-outbox",
+        "contact_id": test_contacts[0].id,
+        "direction": "ENTRY",
+        "verification_method": "face",
+    }
+    body1, h1 = dispatcher.sign_payload(payload)
+    r1 = client.post(url, data=body1, content_type="application/json",
+                     HTTP_X_TRACKER_SIGNATURE=h1["X-Tracker-Signature"],
+                     HTTP_X_TRACKER_TIMESTAMP=h1["X-Tracker-Timestamp"])
+    assert r1.status_code == 201
+    assert len(mail.outbox) == 1
+
+    body2, h2 = dispatcher.sign_payload(payload)
+    r2 = client.post(url, data=body2, content_type="application/json",
+                     HTTP_X_TRACKER_SIGNATURE=h2["X-Tracker-Signature"],
+                     HTTP_X_TRACKER_TIMESTAMP=h2["X-Tracker-Timestamp"])
+    assert r2.status_code == 200
+    assert r2["X-Idempotent-Replay"] == "true"
+    assert r2.json()["deduplicated"] is True
+    assert r2.json()["access_id"] == r1.json()["access_id"]
+    assert hub_models.VisitorAccessLog.objects.filter(metadata__queue_id="outbox-uuid-e5-001").count() == 1
+    assert len(mail.outbox) == 1

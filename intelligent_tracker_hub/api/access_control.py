@@ -181,13 +181,24 @@ def _handle_access_side_effects(contact, access_log, site_obj, snapshot_file, da
         send_visitor_arrival_notification(contact, access_log)
 
 
-def _create_access_log(data: dict) -> tuple[VisitorAccessLog, object, object, object]:
+def _extract_queue_id(data: dict) -> str:
+    """Extract optional offline outbox queue_id from top-level payload or metadata."""
+    raw = data.get("queue_id")
+    if not raw and isinstance(data.get("metadata"), dict):
+        raw = data["metadata"].get("queue_id")
+    return str(raw).strip() if raw else ""
+
+
+def _create_access_log(data: dict, queue_id: str = "") -> tuple[VisitorAccessLog, object, object, object]:
     """Resolve site/contact/decision and persist VisitorAccessLog."""
     camera_id = data["camera_id"]
     site_obj = _resolve_access_site(data, camera_id)
     contact = _resolve_access_contact(data)
     access_granted, denial_reason, recognized_id = _evaluate_access_decision(contact, data)
     snapshot_file = _decode_access_snapshot(data.get("snapshot_base64"))
+    metadata = dict(data.get("metadata") or {})
+    if queue_id:
+        metadata["queue_id"] = queue_id
     access_log = VisitorAccessLog.objects.create(
         contact=contact,
         site=site_obj,
@@ -200,16 +211,32 @@ def _create_access_log(data: dict) -> tuple[VisitorAccessLog, object, object, ob
         denial_reason=denial_reason,
         timestamp=data.get("timestamp") or timezone.now(),
         snapshot=snapshot_file,
-        metadata=data.get("metadata", {}),
+        metadata=metadata,
     )
     return access_log, contact, site_obj, snapshot_file
+
+
+def _build_deduplicated_response(request, signature_header: str, existing: VisitorAccessLog) -> Response:
+    """Return an idempotent 200 replay response for a previously flushed queue_id."""
+    record_audit_log(
+        request,
+        signature_header=signature_header,
+        signature_valid=True,
+        event_id=str(existing.access_id),
+        status_code=status.HTTP_200_OK,
+        raw_payload=json.dumps(request.data),
+        processed_successfully=True,
+    )
+    payload = VisitorAccessLogSerializer(existing).data
+    payload["deduplicated"] = True
+    return Response(payload, status=status.HTTP_200_OK, headers={"X-Idempotent-Replay": "true"})
 
 
 class SecurityAccessIngestApiView(APIView):
     """
     Ingestion endpoint for physical gate access events (POST /api/v1/security/access/).
-    Records entry/exit logs, validates credentials, updates CRM Contact presence to On-Premises,
-    creates CRM touchpoint interaction entries, and triggers bilingual host arrival notifications.
+    Records entry/exit logs, deduplicates offline outbox retries via queue_id,
+    updates CRM Contact presence, and triggers bilingual host arrival notifications.
     """
 
     permission_classes = [AllowAny]
@@ -229,7 +256,13 @@ class SecurityAccessIngestApiView(APIView):
             )
 
         data = serializer.validated_data
-        access_log, contact, site_obj, snapshot_file = _create_access_log(data)
+        queue_id = _extract_queue_id(data)
+        if queue_id:
+            existing = VisitorAccessLog.objects.filter(metadata__queue_id=queue_id).first()
+            if existing is not None:
+                return _build_deduplicated_response(request, signature_header, existing)
+
+        access_log, contact, site_obj, snapshot_file = _create_access_log(data, queue_id=queue_id)
         _handle_access_side_effects(contact, access_log, site_obj, snapshot_file, data)
         record_audit_log(
             request,

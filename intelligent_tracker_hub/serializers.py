@@ -224,6 +224,7 @@ class SecurityAccessIngestSerializer(serializers.Serializer):
     Supports recognition via contact ID, vehicle license plate, or security RFID/tag.
     """
 
+    queue_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
     site_id = serializers.IntegerField(required=False, allow_null=True)
     site_code = serializers.CharField(max_length=50, required=False, allow_blank=True)
     camera_id = serializers.CharField(max_length=100)

@@ -1169,3 +1169,18 @@
   - `requirements/base.txt`
   - ... (+4 more)
 - **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/
+
+## [2026-11-16] feat: Step 5 M2: Ecosystem Ops (django-filter, django-import-export & django-htmx)
+- **Type**: feat
+- **Summary**: Added FilterSets, Unfold ImportExportModelAdmin resources, and HTMX partial table rendering across crm, erp, and location_management.
+- **Files** (27):
+  - `crm/admin.py`
+  - `crm/templates/crm/company_list.html`
+  - `crm/templates/crm/contact_list.html`
+  - `crm/templates/crm/lead_list.html`
+  - `crm/views/companies.py`
+  - `crm/views/contacts.py`
+  - `crm/views/leads.py`
+  - `erp/admin.py`
+  - ... (+19 more)
+- **Verification**: pytest tests/crm/ tests/erp/ tests/test_home.py

@@ -1,5 +1,16 @@
 # Changelog
 
+## [2026-12-20] feat: Phase E5 Milestone 2: Edge REST Telemetry Bridge, streaming.py Modularity Paydown & Idempotent queue_id Outbox Flush
+- **Type**: feat
+- **Summary**: Extracted pure telemetry normalization, SSRF-safe URL builder, and synthetic fallback builders into intelligent_tracker_hub/api/_telemetry.py; decomposed streaming.py (205L) and added LiveTelemetryStreamApiView upstream edge polling with synthetic fallback; added optional queue_id idempotency to SecurityAccessIngestSerializer and SecurityAccessIngestApiView returning 200 OK replay without duplicate logs or emails.
+- **Files** (5):
+  - `intelligent_tracker_hub/api/_telemetry.py`
+  - `intelligent_tracker_hub/api/streaming.py`
+  - `intelligent_tracker_hub/api/access_control.py`
+  - `intelligent_tracker_hub/serializers.py`
+  - `tests/tracker/test_phase_e5_alignment.py`
+- **Verification**: manage.py check (0 issues); diagnose.py audit PASS on all 5 files; plan_engine.py verify pytest tests/test_intelligent_tracker_hub.py tests/tracker/ (104 passed in 174.90s)
+
 ## [2026-12-20] feat: Phase E5 M1: Modularity Paydown & Timestamped HMAC WebhookDispatcher
 - **Type**: feat
 - **Summary**: Split models.py (421L->294L) into models_access.py with zero migration drift, decomposed oversized functions in notifications.py, views.py, api/cameras.py, and api/whitelist_sync.py, added X-Tracker-Timestamp replay validation + WebhookDispatcher in security.py and api/_helpers.py wired across all webhook/sync/access/heartbeat endpoints, and added tests/tracker/test_phase_e5_alignment.py.
@@ -132,18 +143,3 @@
   - `intelligent_tracker_hub/api/_helpers.py`
   - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/`
 - **Verification**: pytest
-
-## [2026-11-16] feat: Step 5 M2: Ecosystem Ops (django-filter, django-import-export & django-htmx)
-- **Type**: feat
-- **Summary**: Added FilterSets, Unfold ImportExportModelAdmin resources, and HTMX partial table rendering across crm, erp, and location_management.
-- **Files** (27):
-  - `crm/admin.py`
-  - `crm/templates/crm/company_list.html`
-  - `crm/templates/crm/contact_list.html`
-  - `crm/templates/crm/lead_list.html`
-  - `crm/views/companies.py`
-  - `crm/views/contacts.py`
-  - `crm/views/leads.py`
-  - `erp/admin.py`
-  - ... (+19 more)
-- **Verification**: pytest tests/crm/ tests/erp/ tests/test_home.py
