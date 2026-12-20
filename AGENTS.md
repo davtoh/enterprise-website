@@ -103,6 +103,7 @@ Welcome to the project repository. When working on modernization, debugging, fea
 - **CRM Contact Email Normalization:** Normalize contact emails to lowercase before `update_or_create` in `home/services.py` (`ingest_website_contact_submission` / `_upsert_contact_by_email`).
 - **ModelForm Backfilled Fields:** When backfilling `ModelForm` fields in `model.save()` (e.g., `Invoice.customer_name` from `crm_company`/`crm_contact`), set `blank=True` on the model fields and enforce conditional presence in `Form.clean()`.
 - **TimeZone Display & Middleware Activation:** Ensure `TimeZone.__str__` returns a readable label, `TimezoneMiddleware` reads `user.timezone.timezone`, and `TimezoneMiddleware` is registered in `settings.base.MIDDLEWARE` for live activation.
+- **Diagnostics Middleware Ordering & Logging Propagation:** Keep `DiagnosticsSafeRedirectMiddleware` wrapping Wagtail's `RedirectMiddleware` in `settings.base.MIDDLEWARE` so `X-Diagnostics-Contract: 1` `404` responses skip `wagtailcore_site` redirect DB lookups (preventing `500` on unmigrated DBs), and keep `LOGGING['disable_existing_loggers'] = False` in `settings.integrations` so module-level loggers, one-time missing-engine warnings, and pytest `caplog` propagate cleanly.
 
 ---
 

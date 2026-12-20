@@ -220,3 +220,26 @@ def test_invoice_form_crm_backfill_validation():
     assert "customer_name" in invalid_form.errors
 
 
+@pytest.mark.django_db
+def test_invoice_send_email_sync_fallback_on_broker_error(client, auth_user, test_invoice, monkeypatch):
+    """Bound Celery task send_invoice_email(invoice.pk) runs synchronously when .delay() fails."""
+    client.force_login(auth_user)
+    assert test_invoice.status == InvoiceStatus.DRAFT
+    outbox_before = len(mail.outbox)
+
+    def _raise_broker_down(*_args, **_kwargs):
+        raise ConnectionError("broker unavailable")
+
+    monkeypatch.setattr(send_invoice_email, "delay", _raise_broker_down)
+
+    resp = client.post(reverse("erp:invoice_send_email", kwargs={"pk": test_invoice.pk}))
+    assert resp.status_code == 302
+
+    test_invoice.refresh_from_db()
+    assert test_invoice.status == InvoiceStatus.SENT
+    assert len(mail.outbox) == outbox_before + 1
+    assert test_invoice.customer_email in mail.outbox[-1].to
+    assert len(mail.outbox[-1].attachments) == 1
+    assert mail.outbox[-1].attachments[0][0].endswith(".pdf")
+
+
