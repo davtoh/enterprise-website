@@ -19,12 +19,13 @@ from ..serializers import (
     SecurityEventSerializer,
     SecurityAuditLogSerializer,
 )
-from ..security import verify_hmac_signature
 from ._helpers import (
     decode_base64_image,
     get_signature_header,
+    get_timestamp_header,
     record_audit_log,
     resolve_site_location,
+    verify_request_hmac,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,11 @@ def _derive_event_severity(data: dict, event_type: str, metadata: dict) -> str:
 
 def _verify_webhook_request(request, signature_header: str) -> Response | None:
     """Validate HMAC-SHA256 signature on incoming security event webhook."""
-    if verify_hmac_signature(request.body, signature_header):
+    if verify_request_hmac(
+        request,
+        signature_header=signature_header,
+        timestamp_header=get_timestamp_header(request),
+    ):
         return None
     record_audit_log(
         request,

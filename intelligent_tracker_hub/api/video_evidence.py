@@ -16,15 +16,16 @@ from ..serializers import (
     VideoEvidenceUploadSerializer,
 )
 from ..security import (
-    verify_hmac_signature,
     calculate_hmac_signature,
     get_tracker_secret_key,
 )
 from ._helpers import (
     decode_base64_image,
     get_signature_header,
+    get_timestamp_header,
     record_audit_log,
     resolve_site_location,
+    verify_request_hmac,
 )
 from .video_streaming import (
     VideoEvidenceStreamGatewayApiView,
@@ -86,7 +87,11 @@ def _link_video_to_event(event_id, video_item: VideoItem, *, trajectory=None, du
 
 def _verify_register_hmac(request, signature_header: str) -> Response | None:
     """Verify HMAC-SHA256 signature for zero-copy video registration."""
-    if verify_hmac_signature(request.body, signature_header):
+    if verify_request_hmac(
+        request,
+        signature_header=signature_header,
+        timestamp_header=get_timestamp_header(request),
+    ):
         return None
     record_audit_log(
         request,

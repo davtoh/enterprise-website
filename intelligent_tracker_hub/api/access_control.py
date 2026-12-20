@@ -23,11 +23,12 @@ from ..serializers import (
     SecurityAccessIngestSerializer,
     VisitorAccessLogSerializer,
 )
-from ..security import verify_hmac_signature, get_tracker_secret_key
+from ..security import verify_hmac_signature, verify_timestamped_hmac, get_tracker_secret_key
 from ..notifications import send_visitor_arrival_notification
 from ._helpers import (
     decode_base64_image,
     get_signature_header,
+    get_timestamp_header,
     record_audit_log,
     resolve_site_location,
 )
@@ -51,11 +52,17 @@ def _authenticate_access_request(request, signature_header: str) -> Response | N
             {"error": "Unauthorized", "detail": "HMAC signature or authenticated user required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    expected_key = get_tracker_secret_key()
-    valid = (
-        verify_hmac_signature(request.body, signature_header)
-        or hmac.compare_digest(signature_header, expected_key)
-    )
+    timestamp_header = get_timestamp_header(request)
+    if timestamp_header:
+        valid = verify_timestamped_hmac(
+            request.body, signature_header, timestamp_header=timestamp_header
+        )
+    else:
+        expected_key = get_tracker_secret_key()
+        valid = (
+            verify_hmac_signature(request.body, signature_header)
+            or hmac.compare_digest(signature_header, expected_key)
+        )
     if valid:
         return None
     record_audit_log(

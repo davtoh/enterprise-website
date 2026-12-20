@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-20] feat: Phase E5 M1: Modularity Paydown & Timestamped HMAC WebhookDispatcher
+- **Type**: feat
+- **Summary**: Split models.py (421L->294L) into models_access.py with zero migration drift, decomposed oversized functions in notifications.py, views.py, api/cameras.py, and api/whitelist_sync.py, added X-Tracker-Timestamp replay validation + WebhookDispatcher in security.py and api/_helpers.py wired across all webhook/sync/access/heartbeat endpoints, and added tests/tracker/test_phase_e5_alignment.py.
+- **Files** (12):
+  - `intelligent_tracker_hub/models.py`
+  - `intelligent_tracker_hub/models_access.py`
+  - `intelligent_tracker_hub/notifications.py`
+  - `intelligent_tracker_hub/views.py`
+  - `intelligent_tracker_hub/security.py`
+  - `intelligent_tracker_hub/api/_helpers.py`
+  - `intelligent_tracker_hub/api/cameras.py`
+  - `intelligent_tracker_hub/api/whitelist_sync.py`
+  - ... (+4 more)
+- **Verification**: pytest tests/test_intelligent_tracker_hub.py tests/tracker/ -v (100 passed); makemigrations --check --dry-run (No changes); diagnose.py audit PASS on all 12 M1 files
+
 ## [2026-12-20] feat: Observation Connector Docs, Live Conformance & Redirect/Logging Fixes
 - **Type**: feat
 - **Summary**: Documented Wire Contract v1 dev flags in .env.example and documentation/OBSERVATION_CONNECTOR_GUIDE.md (Hybrid vendored engine, token mode, loopback/HMAC rationale, Docker/nginx notes, Scenario Combinations Matrix); added DiagnosticsSafeRedirectMiddleware to prevent Wagtail RedirectMiddleware DB lookups on X-Diagnostics-Contract: 1 404 responses (fixes live 500 on unmigrated SQLite); disabled LOGGING disable_existing_loggers to keep module-level loggers active; added unit test coverage.
@@ -132,18 +147,3 @@
   - `erp/admin.py`
   - ... (+19 more)
 - **Verification**: pytest tests/crm/ tests/erp/ tests/test_home.py
-
-## [2026-11-16] feat: Step 5 M1: Unified /api/v1/ (drf-spectacular) & AppPlugin.api_urlpatterns
-- **Type**: feat
-- **Summary**: Added drf-spectacular, django-filter, django-import-export, and django-htmx; mounted /api/v1/schema/, /api/v1/docs/, /api/v1/redoc/, and active plugin API routes via get_active_api_urlpatterns().
-- **Files** (12):
-  - `.TODO/step_5_unified_api_and_modularity_paydown.md`
-  - `AGENTS.md`
-  - `enterprise_website/settings/apps.py`
-  - `enterprise_website/settings/base.py`
-  - `enterprise_website/settings/integrations.py`
-  - `enterprise_website/urls.py`
-  - `plugin_registry/registry.py`
-  - `requirements/base.txt`
-  - ... (+4 more)
-- **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/

@@ -15,6 +15,30 @@ def get_signature_header(request) -> str:
     )
 
 
+def get_timestamp_header(request) -> str:
+    """Extract X-Tracker-Timestamp header from request headers or META."""
+    return (
+        request.headers.get("X-Tracker-Timestamp")
+        or request.META.get("HTTP_X_TRACKER_TIMESTAMP", "")
+    )
+
+
+def verify_request_hmac(
+    request,
+    *,
+    payload_bytes: bytes | None = None,
+    signature_header: str | None = None,
+    timestamp_header: str | None = None,
+) -> bool:
+    """Verify request HMAC signature with optional X-Tracker-Timestamp replay checking."""
+    from ..security import verify_timestamped_hmac
+
+    sig = get_signature_header(request) if signature_header is None else signature_header
+    ts = get_timestamp_header(request) if timestamp_header is None else timestamp_header
+    body = request.body if payload_bytes is None else payload_bytes
+    return verify_timestamped_hmac(body, sig, timestamp_header=ts)
+
+
 def record_audit_log(
     request,
     *,

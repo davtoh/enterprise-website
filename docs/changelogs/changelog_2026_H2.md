@@ -1154,3 +1154,18 @@
   - `tests/erp/test_invoices_and_pdf.py`
   - ... (+8 more)
 - **Verification**: pytest tests/erp/ tests/crm/ tests/test_home.py tests/test_cms.py
+
+## [2026-11-16] feat: Step 5 M1: Unified /api/v1/ (drf-spectacular) & AppPlugin.api_urlpatterns
+- **Type**: feat
+- **Summary**: Added drf-spectacular, django-filter, django-import-export, and django-htmx; mounted /api/v1/schema/, /api/v1/docs/, /api/v1/redoc/, and active plugin API routes via get_active_api_urlpatterns().
+- **Files** (12):
+  - `.TODO/step_5_unified_api_and_modularity_paydown.md`
+  - `AGENTS.md`
+  - `enterprise_website/settings/apps.py`
+  - `enterprise_website/settings/base.py`
+  - `enterprise_website/settings/integrations.py`
+  - `enterprise_website/urls.py`
+  - `plugin_registry/registry.py`
+  - `requirements/base.txt`
+  - ... (+4 more)
+- **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/
