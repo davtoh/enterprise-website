@@ -7,6 +7,9 @@ from .models import SecurityEvent, SecurityAuditLog, SecuritySeverity, Camera, V
 
 @admin.register(SecurityEvent)
 class SecurityEventAdmin(admin.ModelAdmin):
+    class Media:
+        css = {"all": ("intelligent_tracker_hub/css/soc.css",)}
+
     list_display = (
         "short_uuid",
         "event_type",
@@ -70,16 +73,16 @@ class SecurityEventAdmin(admin.ModelAdmin):
     short_uuid.short_description = _("Event ID")
 
     def severity_badge(self, obj):
-        colors = {
-            SecuritySeverity.CRITICAL: "#dc3545",
-            SecuritySeverity.HIGH: "#fd7e14",
-            SecuritySeverity.MEDIUM: "#0dcaf0",
-            SecuritySeverity.LOW: "#6c757d",
+        classes = {
+            SecuritySeverity.CRITICAL: "soc-admin-badge-danger",
+            SecuritySeverity.HIGH: "soc-admin-badge-warning",
+            SecuritySeverity.MEDIUM: "soc-admin-badge-info",
+            SecuritySeverity.LOW: "soc-admin-badge-secondary",
         }
-        color = colors.get(obj.severity, "#0d6efd")
+        badge_cls = classes.get(obj.severity, "soc-admin-badge-primary")
         return format_html(
-            '<span style="background-color: {}; color: white; padding: 2px 6px; border-radius: 4px; font-weight: bold;">{}</span>',
-            color,
+            '<span class="soc-admin-badge {}">{}</span>',
+            badge_cls,
             obj.severity,
         )
     severity_badge.short_description = _("Severity")
@@ -87,7 +90,7 @@ class SecurityEventAdmin(admin.ModelAdmin):
     def snapshot_thumb(self, obj):
         if obj.snapshot:
             return format_html(
-                '<img src="{}" style="width: 48px; height: 32px; object-fit: cover; border-radius: 4px;" />',
+                '<img src="{}" class="soc-admin-thumb" />',
                 obj.snapshot.url,
             )
         return "-"
@@ -96,7 +99,7 @@ class SecurityEventAdmin(admin.ModelAdmin):
     def snapshot_thumb_large(self, obj):
         if obj.snapshot:
             return format_html(
-                '<img src="{}" style="max-width: 400px; height: auto; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);" />',
+                '<img src="{}" class="soc-admin-thumb-lg" />',
                 obj.snapshot.url,
             )
         return _("No snapshot uploaded.")
@@ -104,7 +107,7 @@ class SecurityEventAdmin(admin.ModelAdmin):
 
     def metadata_pretty(self, obj):
         return format_html(
-            "<pre style='background: #f8f9fa; padding: 10px; border-radius: 4px;'>{}</pre>",
+            '<pre class="soc-admin-pre">{}</pre>',
             json.dumps(obj.metadata, indent=2),
         )
     metadata_pretty.short_description = _("Formatted Metadata")
@@ -112,6 +115,9 @@ class SecurityEventAdmin(admin.ModelAdmin):
 
 @admin.register(SecurityAuditLog)
 class SecurityAuditLogAdmin(admin.ModelAdmin):
+    class Media:
+        css = {"all": ("intelligent_tracker_hub/css/soc.css",)}
+
     list_display = (
         "received_at",
         "ip_address",
@@ -139,13 +145,16 @@ class SecurityAuditLogAdmin(admin.ModelAdmin):
 
     def signature_valid_badge(self, obj):
         if obj.signature_valid:
-            return format_html('<span style="color: green; font-weight: bold;">&#10004; VALID</span>')
-        return format_html('<span style="color: red; font-weight: bold;">&#10008; INVALID</span>')
+            return format_html('<span class="soc-admin-status-valid">&#10004; VALID</span>')
+        return format_html('<span class="soc-admin-status-invalid">&#10008; INVALID</span>')
     signature_valid_badge.short_description = _("HMAC Status")
 
 
 @admin.register(Camera)
 class CameraAdmin(admin.ModelAdmin):
+    class Media:
+        css = {"all": ("intelligent_tracker_hub/css/soc.css",)}
+
     list_display = (
         "name",
         "camera_id",
@@ -161,18 +170,16 @@ class CameraAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at", "last_heartbeat")
 
     def status_badge(self, obj):
-        colors = {
-            "ONLINE": "#198754",
-            "OFFLINE": "#6c757d",
-            "CONNECTING": "#ffc107",
-            "DEGRADED": "#dc3545",
+        classes = {
+            "ONLINE": "soc-admin-badge-success",
+            "OFFLINE": "soc-admin-badge-secondary",
+            "CONNECTING": "soc-admin-badge-amber",
+            "DEGRADED": "soc-admin-badge-danger",
         }
-        color = colors.get(obj.status, "#6c757d")
-        text_color = "black" if obj.status == "CONNECTING" else "white"
+        badge_cls = classes.get(obj.status, "soc-admin-badge-secondary")
         return format_html(
-            '<span style="background-color: {}; color: {}; padding: 2px 8px; border-radius: 4px; font-weight: bold;">{}</span>',
-            color,
-            text_color,
+            '<span class="soc-admin-badge {}">{}</span>',
+            badge_cls,
             obj.get_status_display(),
         )
     status_badge.short_description = _("Status")
@@ -180,6 +187,9 @@ class CameraAdmin(admin.ModelAdmin):
 
 @admin.register(VisitorAccessLog)
 class VisitorAccessLogAdmin(admin.ModelAdmin):
+    class Media:
+        css = {"all": ("intelligent_tracker_hub/css/soc.css",)}
+
     list_display = (
         "short_uuid",
         "contact_display",
@@ -206,20 +216,20 @@ class VisitorAccessLogAdmin(admin.ModelAdmin):
 
     def access_badge(self, obj):
         if obj.access_granted:
-            return format_html('<span style="background-color: #198754; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold;">{}</span>', _("GRANTED"))
-        return format_html('<span style="background-color: #dc3545; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold;">{}</span>', _("DENIED"))
+            return format_html('<span class="soc-admin-badge soc-admin-badge-success">{}</span>', _("GRANTED"))
+        return format_html('<span class="soc-admin-badge soc-admin-badge-danger">{}</span>', _("DENIED"))
     access_badge.short_description = _("Result")
 
     def snapshot_thumb_large(self, obj):
         if obj.snapshot:
             return format_html(
-                '<img src="{}" style="max-width: 400px; height: auto; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);" />',
+                '<img src="{}" class="soc-admin-thumb-lg" />',
                 obj.snapshot.url,
             )
         return "-"
     snapshot_thumb_large.short_description = _("Snapshot Preview")
 
     def metadata_pretty(self, obj):
-        return format_html("<pre>{}</pre>", json.dumps(obj.metadata, indent=2))
+        return format_html('<pre class="soc-admin-pre">{}</pre>', json.dumps(obj.metadata, indent=2))
     metadata_pretty.short_description = _("Telemetry Metadata (JSON)")
 

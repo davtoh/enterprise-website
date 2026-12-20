@@ -1184,3 +1184,17 @@
   - `erp/admin.py`
   - ... (+19 more)
 - **Verification**: pytest tests/crm/ tests/erp/ tests/test_home.py
+
+## [2026-11-16] refactor: Step 5 Milestone 3: Modularity Budget Paydown & Master Roadmap Sign-Off
+- **Type**: refactor
+- **Summary**: Decomposed erp/pdf.py, intelligent_tracker_hub/api/*.py (with shared _helpers.py), and dashboard.html into 7 partials; all 468 pytest tests and modularity audits pass.
+- **Files** (8):
+  - `erp/pdf.py`
+  - `intelligent_tracker_hub/api/access_control.py`
+  - `intelligent_tracker_hub/api/security_events.py`
+  - `intelligent_tracker_hub/api/video_evidence.py`
+  - `intelligent_tracker_hub/api/video_streaming.py`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html`
+  - `intelligent_tracker_hub/api/_helpers.py`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/`
+- **Verification**: pytest

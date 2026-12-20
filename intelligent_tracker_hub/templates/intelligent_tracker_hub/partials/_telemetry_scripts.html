@@ -74,6 +74,91 @@
     }
   }
 
+  function populateCameraModal(btn) {
+    const idField = document.getElementById("camInputId");
+    const nameField = document.getElementById("camInputName");
+    const urlField = document.getElementById("camInputUrl");
+    const siteField = document.getElementById("camInputSite");
+    const statusField = document.getElementById("camInputStatus");
+    const fpsField = document.getElementById("camInputFps");
+    const resField = document.getElementById("camInputRes");
+    if (!idField) return;
+    if (!btn) {
+      idField.value = "";
+      nameField.value = "";
+      urlField.value = "mock://";
+      siteField.value = "";
+      statusField.value = "ONLINE";
+      fpsField.value = 30;
+      resField.value = "1920x1080";
+      return;
+    }
+    idField.value = btn.dataset.camId || "";
+    nameField.value = btn.dataset.camName || "";
+    urlField.value = btn.dataset.camUrl || "mock://";
+    siteField.value = btn.dataset.camSite || "";
+    statusField.value = btn.dataset.camStatus || "OFFLINE";
+    fpsField.value = btn.dataset.camFps || 30;
+    resField.value = btn.dataset.camRes || "1920x1080";
+  }
+
+  function applyHashRoute() {
+    const hash = window.location.hash || "";
+    document.querySelectorAll(".camera-tile.soc-tile-highlight").forEach(el => {
+      el.classList.remove("soc-tile-highlight");
+    });
+    if (hash.startsWith("#camera=")) {
+      const targetCam = decodeURIComponent(hash.slice(8));
+      const tile = document.getElementById(`tile-${targetCam}`);
+      if (tile) {
+        tile.classList.add("soc-tile-highlight");
+        tile.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+    const targetMap = {
+      "#cameras": "videoMatrixContainer",
+      "#events": "events",
+      "#access": "access",
+    };
+    const sectionId = targetMap[hash];
+    if (sectionId) {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function drawZonesAndTripwires(ctx, canvas, data) {
+    (data.zones || []).forEach((zone, idx) => {
+      const isAlarm = zone.status === "ALARM";
+      const badgeText = `${zone.name || "Zone"}: ${zone.status || "CLEAR"}`;
+      ctx.font = "11px monospace";
+      const width = ctx.measureText(badgeText).width + 10;
+      const yPos = 8 + idx * 20;
+      ctx.fillStyle = isAlarm ? "rgba(220, 53, 69, 0.85)" : "rgba(15, 23, 42, 0.72)";
+      ctx.fillRect(8, yPos, width, 16);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(badgeText, 13, yPos + 12);
+    });
+    (data.tripwires || []).forEach((wire, idx) => {
+      const pts = wire.points || [[0.08, 0.78 - idx * 0.1], [0.92, 0.78 - idx * 0.1]];
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] * canvas.width, pts[0][1] * canvas.height);
+      ctx.lineTo(pts[1][0] * canvas.width, pts[1][1] * canvas.height);
+      ctx.stroke();
+      ctx.restore();
+      const label = `${wire.name || "Tripwire"} (${wire.crossings || 0})`;
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillText(label, pts[0][0] * canvas.width + 4, Math.max(12, pts[0][1] * canvas.height - 4));
+    });
+  }
+
   // Telemetry Canvas Rendering Loop
   const cameraIds = [{% for c in cameras %}"{{ c.camera_id }}",{% endfor %}];
 
@@ -94,6 +179,12 @@
       .then(res => res.json())
       .then(data => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawZonesAndTripwires(ctx, canvas, data);
+
+        const fpsBadge = document.getElementById(`fps-badge-${cameraId}`);
+        if (fpsBadge && data.fps != null) fpsBadge.textContent = `FPS: ${data.fps}`;
+        const srcBadge = document.getElementById(`source-badge-${cameraId}`);
+        if (srcBadge && data.source) srcBadge.textContent = data.source === "edge-proxy" ? "EDGE" : "SIM";
 
         if (data.active_tracks && data.active_tracks.length > 0) {
           const occBadge = document.getElementById(`occupancy-badge-${cameraId}`);
@@ -109,30 +200,29 @@
             const h = (ymax - ymin) * canvas.height;
             const color = track.color || "#10b981";
 
-            // Draw bounding box
             ctx.lineWidth = 2;
             ctx.strokeStyle = color;
             ctx.strokeRect(x, y, w, h);
 
-            // Corner accent markers
             const cornerLen = 10;
             ctx.lineWidth = 3;
-            // Top-left
             ctx.beginPath();
             ctx.moveTo(x, y + cornerLen);
             ctx.lineTo(x, y);
             ctx.lineTo(x + cornerLen, y);
             ctx.stroke();
 
-            // Bottom-right
             ctx.beginPath();
             ctx.moveTo(x + w, y + h - cornerLen);
             ctx.lineTo(x + w, y + h);
             ctx.lineTo(x + w - cornerLen, y + h);
             ctx.stroke();
 
-            // Label tag banner
-            const labelText = `${track.label} [${Math.round(track.confidence * 100)}%]`;
+            const groundTag = Array.isArray(track.ground_pos) && track.ground_pos.length === 2
+              ? ` (${track.ground_pos[0]},${track.ground_pos[1]}m)`
+              : "";
+            const pct = track.confidence != null ? Math.round(track.confidence * 100) : 0;
+            const labelText = `${track.label} [${pct}%]${groundTag}`;
             ctx.font = '11px monospace';
             const textWidth = ctx.measureText(labelText).width;
             ctx.fillStyle = color;
@@ -141,17 +231,21 @@
             ctx.fillStyle = '#0f172a';
             ctx.fillText(labelText, x + 4, Math.max(12, y - 5));
 
-            // If intrusion detected, trigger audio alert
             if (track.status === 'intrusion') {
               playAlertChime();
             }
           });
         }
       })
-      .catch(err => {
-        // Quietly catch network polling disconnects
-      });
+      .catch(() => {});
   }
+
+  const registerBtn = document.getElementById("btnRegisterCamera");
+  if (registerBtn) {
+    registerBtn.addEventListener("click", () => populateCameraModal(null));
+  }
+  window.addEventListener("hashchange", applyHashRoute);
+  applyHashRoute();
 
   // Poll telemetry every 1.5s for each camera tile
   setInterval(() => {

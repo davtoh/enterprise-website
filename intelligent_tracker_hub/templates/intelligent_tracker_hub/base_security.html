@@ -1,7 +1,12 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{% trans "Edge AI Security Hub" %} | Enterprise Website{% endblock %}
+
+{% block styles %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'intelligent_tracker_hub/css/soc.css' %}">
+{% endblock %}
 
 {% block content %}
 <div class="container py-4">
@@ -18,7 +23,10 @@
         </span>
       </div>
     </div>
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#cameraUpsertModal" id="btnRegisterCamera">
+        <i class="fa fa-video-camera me-1"></i>{% trans "Register Camera" %}
+      </button>
       <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#mockDispatchModal">
         <i class="fa fa-bolt me-1"></i>{% trans "Simulate Edge Alert" %}
       </button>
@@ -32,10 +40,20 @@
   </div>
 
   <!-- Sub Navigation Pills -->
-  <ul class="nav nav-pills mb-4 gap-2">
+  <ul class="nav nav-pills mb-4 gap-2" id="socNavPills">
     <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'intelligent_tracker_hub:dashboard' %}">
+      <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'intelligent_tracker_hub:dashboard' %}#cameras">
         <i class="fa fa-dashboard me-1"></i>{% trans "Operations Dashboard" %}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="{% url 'intelligent_tracker_hub:dashboard' %}#events">
+        <i class="fa fa-bell me-1"></i>{% trans "Alerts" %}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="{% url 'intelligent_tracker_hub:dashboard' %}#access">
+        <i class="fa fa-id-badge me-1"></i>{% trans "Gate Access" %}
       </a>
     </li>
     <li class="nav-item">
@@ -108,4 +126,6 @@
     </div>
   </div>
 </div>
+
+{% include "intelligent_tracker_hub/partials/_camera_modal.html" %}
 {% endblock %}

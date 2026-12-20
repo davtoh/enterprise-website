@@ -1,0 +1,69 @@
+{% load i18n %}
+<!-- Modal: Register / Configure Edge Camera -->
+<div class="modal fade" id="cameraUpsertModal" tabindex="-1" aria-labelledby="cameraUpsertModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" action="{% url 'intelligent_tracker_hub:camera_upsert' %}" id="cameraUpsertForm">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="cameraUpsertModalLabel">
+            <i class="fa fa-video-camera text-primary me-2"></i>{% trans "Register / Configure Camera" %}
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="camInputId" class="form-label small fw-bold">{% trans "Camera ID" %}</label>
+              <input type="text" id="camInputId" name="camera_id" class="form-control form-control-sm" placeholder="cam-north-gate-01" required>
+            </div>
+            <div class="col-md-6">
+              <label for="camInputName" class="form-label small fw-bold">{% trans "Display Name" %}</label>
+              <input type="text" id="camInputName" name="name" class="form-control form-control-sm" placeholder="{% trans 'North Perimeter Gate' %}" required>
+            </div>
+            <div class="col-12">
+              <label for="camInputUrl" class="form-label small fw-bold">{% trans "Edge Stream URL" %}</label>
+              <input type="text" id="camInputUrl" name="stream_url" class="form-control form-control-sm" value="mock://" placeholder="http://edge-node:8000/live/cam-01/ or mock://">
+            </div>
+            <div class="col-md-6">
+              <label for="camInputSite" class="form-label small fw-bold">{% trans "Facility / Site" %}</label>
+              <select id="camInputSite" name="site_id" class="form-select form-select-sm">
+                <option value="">-- {% trans "Unassigned" %} --</option>
+                {% for loc in locations %}
+                  <option value="{{ loc.id }}">{{ loc.name }} ({{ loc.code }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label for="camInputStatus" class="form-label small fw-bold">{% trans "Status" %}</label>
+              <select id="camInputStatus" name="status" class="form-select form-select-sm">
+                {% for val, label in camera_statuses %}
+                  <option value="{{ val }}">{{ label }}</option>
+                {% empty %}
+                  <option value="ONLINE">{% trans "Online" %}</option>
+                  <option value="OFFLINE">{% trans "Offline" %}</option>
+                  <option value="CONNECTING">{% trans "Connecting" %}</option>
+                  <option value="DEGRADED">{% trans "Degraded" %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label for="camInputFps" class="form-label small fw-bold">{% trans "Target FPS" %}</label>
+              <input type="number" id="camInputFps" name="fps" class="form-control form-control-sm" min="1" max="120" value="30">
+            </div>
+            <div class="col-md-6">
+              <label for="camInputRes" class="form-label small fw-bold">{% trans "Resolution" %}</label>
+              <input type="text" id="camInputRes" name="resolution" class="form-control form-control-sm" value="1920x1080">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="fa fa-save me-1"></i>{% trans "Save Camera" %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

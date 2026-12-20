@@ -1,0 +1,113 @@
+/* Edge AI Spatial Security Hub (VMS SOC) & Admin Styles */
+
+.soc-access-cam {
+  font-size: 0.8rem;
+}
+
+.soc-live-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.soc-site-select {
+  min-width: 180px;
+}
+
+.soc-cam-name {
+  max-width: 180px;
+}
+
+.soc-cam-site {
+  max-width: 110px;
+}
+
+.soc-player-frame {
+  min-height: 240px;
+  overflow: hidden;
+}
+
+.soc-telemetry-canvas {
+  pointer-events: none;
+  z-index: 10;
+}
+
+.soc-hud-overlay {
+  z-index: 15;
+  background: rgba(0, 0, 0, 0.55);
+  border-top-right-radius: 6px;
+}
+
+.soc-tile-highlight {
+  outline: 2px solid #0dcaf0;
+  outline-offset: 2px;
+}
+
+/* Django Admin Badges & Previews */
+.soc-admin-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.soc-admin-badge-danger {
+  background-color: #dc3545;
+}
+
+.soc-admin-badge-warning {
+  background-color: #fd7e14;
+}
+
+.soc-admin-badge-amber {
+  background-color: #ffc107;
+  color: #111827;
+}
+
+.soc-admin-badge-info {
+  background-color: #0dcaf0;
+  color: #0f172a;
+}
+
+.soc-admin-badge-success {
+  background-color: #198754;
+}
+
+.soc-admin-badge-secondary {
+  background-color: #6c757d;
+}
+
+.soc-admin-badge-primary {
+  background-color: #0d6efd;
+}
+
+.soc-admin-status-valid {
+  color: #198754;
+  font-weight: 700;
+}
+
+.soc-admin-status-invalid {
+  color: #dc3545;
+  font-weight: 700;
+}
+
+.soc-admin-thumb {
+  width: 48px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.soc-admin-thumb-lg {
+  max-width: 400px;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.soc-admin-pre {
+  background: #f8f9fa;
+  padding: 10px;
+  border-radius: 4px;
+  overflow-x: auto;
+}

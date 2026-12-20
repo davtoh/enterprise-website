@@ -1,6 +1,6 @@
 {% load i18n %}
 <!-- Gate Access Activity Log (Phase E4) -->
-<div class="card shadow-sm border-0 mb-4">
+<div class="card shadow-sm border-0 mb-4" id="access">
   <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
     <h5 class="card-title h6 mb-0 fw-bold">
       <i class="fa fa-id-badge text-primary me-2"></i>{% trans "Recent Gate Access & Visitor Passes" %}
@@ -57,7 +57,7 @@
             </td>
             <td>
               <span class="small fw-semibold">{{ log.site.name }}</span>
-              <div class="text-muted" style="font-size: 0.8rem;">{{ log.camera_id }}</div>
+              <div class="text-muted soc-access-cam">{{ log.camera_id }}</div>
             </td>
             <td>
               <span class="badge bg-light text-dark border small">

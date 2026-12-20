@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-20] feat: Phase E5 M3: TrackerDB offline sync engine, VMS SOC camera modal & HUD, and zero inline styles
+- **Type**: feat
+- **Summary**: Implemented standalone pure-stdlib TrackerDB and EdgeSyncClient (edge_sync.py + _edge_db_schema.py) matching INTELLIGENT_TRACKER_OFFLINE_DB_SPEC.md with ETag 304 delta-sync, ANPR/tag/512-d cosine offline auth, and idempotent outbox flush. Upgraded VMS SOC dashboard with CameraUpsertView (#cameraUpsertModal), unified canvas HUD overlays (zones, tripwires, ground_pos), hash routing, and zero inline styles across SOC templates and admin.py via soc.css. Added 8 tests in tests/tracker/test_edge_sync.py and marked Phase E5 Completed in INTELLIGENT_TRACKER_INTEGRATION_PLAN.md.
+- **Files** (15):
+  - `INTELLIGENT_TRACKER_INTEGRATION_PLAN.md`
+  - `intelligent_tracker_hub/admin.py`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/base_security.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_events_table.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_gate_access_log.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_matrix_toolbar.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_telemetry_scripts.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_video_matrix.html`
+  - ... (+7 more)
+- **Verification**: pytest tests/test_intelligent_tracker_hub.py tests/tracker/ (111 passed); pytest tests/tracker/test_edge_sync.py (8 passed post-split); manage.py check (0 issues); diagnose.py audit (PASS)
+
 ## [2026-12-20] feat: Phase E5 Milestone 2: Edge REST Telemetry Bridge, streaming.py Modularity Paydown & Idempotent queue_id Outbox Flush
 - **Type**: feat
 - **Summary**: Extracted pure telemetry normalization, SSRF-safe URL builder, and synthetic fallback builders into intelligent_tracker_hub/api/_telemetry.py; decomposed streaming.py (205L) and added LiveTelemetryStreamApiView upstream edge polling with synthetic fallback; added optional queue_id idempotency to SecurityAccessIngestSerializer and SecurityAccessIngestApiView returning 200 OK replay without duplicate logs or emails.
@@ -129,17 +144,3 @@
   - `plugin_registry/scaffolding/`
   - `tests/test_create_site.py`
 - **Verification**: pytest tests/test_create_site.py tests/test_plugin_registry.py tests/test_home.py tests/test_cms.py
-
-## [2026-11-16] refactor: Step 5 Milestone 3: Modularity Budget Paydown & Master Roadmap Sign-Off
-- **Type**: refactor
-- **Summary**: Decomposed erp/pdf.py, intelligent_tracker_hub/api/*.py (with shared _helpers.py), and dashboard.html into 7 partials; all 468 pytest tests and modularity audits pass.
-- **Files** (8):
-  - `erp/pdf.py`
-  - `intelligent_tracker_hub/api/access_control.py`
-  - `intelligent_tracker_hub/api/security_events.py`
-  - `intelligent_tracker_hub/api/video_evidence.py`
-  - `intelligent_tracker_hub/api/video_streaming.py`
-  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html`
-  - `intelligent_tracker_hub/api/_helpers.py`
-  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/`
-- **Verification**: pytest

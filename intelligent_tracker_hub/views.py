@@ -4,12 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
 
 from location_management.models import Location
+from .api._telemetry import is_remote_edge_url
 from .models import (
     Camera,
     CameraStatus,
@@ -130,6 +132,7 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
                 "selected_site_id": selected_site_id or "",
                 "layout_mode": params.get("layout", "grid"),
                 "locations": Location.objects.filter(is_active=True),
+                "camera_statuses": CameraStatus.choices,
             }
         )
         return ctx
@@ -229,3 +232,59 @@ class SecurityMockDispatchView(LoginRequiredMixin, View):
         event = _create_simulated_event(request.POST)
         messages.success(request, _("Simulated security event %s created successfully.") % event.event_id)
         return redirect("intelligent_tracker_hub:dashboard")
+
+
+def _is_valid_camera_stream_url(stream_url: str) -> bool:
+    """Allow empty, mock://, simulated://, or safe non-metadata HTTP(S) camera URLs."""
+    if not stream_url or stream_url.startswith(("mock://", "simulated://")):
+        return True
+    return is_remote_edge_url(stream_url)
+
+
+def _upsert_camera_from_post(post_data) -> tuple[Camera | None, bool, str]:
+    """Validate POST payload and create or update a Camera configuration."""
+    camera_id = (post_data.get("camera_id") or "").strip()
+    name = (post_data.get("name") or "").strip()
+    stream_url = (post_data.get("stream_url") or "mock://").strip()
+    if not camera_id or not name:
+        return None, False, _("Camera ID and name are required.")
+    if not _is_valid_camera_stream_url(stream_url):
+        return None, False, _("Stream URL must be empty, mock://, or a valid HTTP(S) edge endpoint.")
+    try:
+        fps = max(1, min(120, int(post_data.get("fps") or 30)))
+    except (ValueError, TypeError):
+        fps = 30
+    site_id = _parse_site_id(post_data.get("site_id"))
+    site_obj = Location.objects.filter(id=site_id).first() if site_id else None
+    raw_status = (post_data.get("status") or CameraStatus.OFFLINE).strip().upper()
+    valid_statuses = {choice[0] for choice in CameraStatus.choices}
+    cam_status = raw_status if raw_status in valid_statuses else CameraStatus.OFFLINE
+    camera, created = Camera.objects.update_or_create(
+        camera_id=camera_id,
+        defaults={
+            "name": name,
+            "site": site_obj,
+            "stream_url": stream_url,
+            "fps": fps,
+            "resolution": (post_data.get("resolution") or "1920x1080").strip()[:50],
+            "status": cam_status,
+            "is_active": post_data.get("is_active", "on") != "off",
+        },
+    )
+    return camera, created, ""
+
+
+class CameraUpsertView(LoginRequiredMixin, View):
+    """In-page SOC modal handler to register or update an edge camera node."""
+
+    def post(self, request):
+        camera, created, error = _upsert_camera_from_post(request.POST)
+        if error:
+            messages.error(request, error)
+        elif created:
+            messages.success(request, _("Camera %s registered.") % camera.camera_id)
+        else:
+            messages.success(request, _("Camera %s updated.") % camera.camera_id)
+        dashboard_url = reverse("intelligent_tracker_hub:dashboard")
+        anchor = f"#camera={camera.camera_id}" if camera else "#cameras"
+        return redirect(f"{dashboard_url}{anchor}")
