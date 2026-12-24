@@ -79,7 +79,7 @@ Welcome to the project repository. When working on modernization, debugging, fea
 ---
 
 ## 8. Plugin Registry, Labs & Unfold Admin Invariants
-- **Lazy Model Imports in Plugin Discovery:** `PluginRegistry` and plugin `ready()` hooks execute before Django's app registry is fully populated. Always defer ORM model imports (`PluginState`, `SiteConfiguration`, etc.) inside hook methods/functions (`get_active_plugins()`, etc.), and defer router/serializer imports inside `AppPlugin.get_api_urlpatterns()` (when `PluginRegistryConfig.ready()` runs before `user_management`) to avoid `AppRegistryNotReady` on `get_user_model()`.
+- **Lazy Model Imports in Plugin Discovery:** `PluginRegistry` and plugin `ready()` hooks execute before Django's app registry is fully populated. Always defer ORM model imports (`PluginState`, etc.) inside hook methods/functions (`get_enabled_plugins()`, `_get_plugin_states()`, etc.), and defer router/serializer imports inside `AppPlugin.get_api_urlpatterns()` (when `PluginRegistryConfig.ready()` runs before `user_management`) to avoid `AppRegistryNotReady` on `get_user_model()`.
 - **PluginRegistry Method Budget & Block ORM Deferral:** Keep `PluginRegistry` within the 12-method class budget by extracting stateless helpers (e.g., `_get_plugin_states`) to module level, and defer ORM imports inside Wagtail block `get_context()` when blocks are referenced by `AppPlugin.stream_blocks`.
 - **Explicit `AppPlugin.dependencies` & Optional-App Guards:** Cross-app plugins must declare `AppPlugin.dependencies` explicitly (`erp` $\to$ `["crm"]`; `intelligent_tracker_hub` $\to$ `["crm", "video_gallery", "rest_api"]`). Guard optional cross-app imports/integrations in `home/services.py`, `cms/blocks.py`, `custom_tags/templatetags/present.py`, and Celery `TrackedTask` bases (`crm/tasks.py`, `erp/tasks.py`) so standalone scaffolded sites pass `manage.py check` without unselected apps.
 - **Management Command E2E Test Splitting:** Place `manage.py <cmd>` E2E tests in a dedicated `tests/test_<cmd>_command.py` when the feature's base test file approaches 300 lines to stay under the 350L modularity budget.
@@ -100,9 +100,10 @@ Welcome to the project repository. When working on modernization, debugging, fea
 - **DRF Auth & Scoping Semantics:** DRF `SessionAuthentication` returns `403` for unauthenticated requests, while non-staff detail lookups outside queryset scope return `404`.
 - **URL Namespacing Backwards Compatibility:** When adding `app_name` to an existing Django app's `urls.py`, retain a root fallback alias in project `urls.py` to preserve backwards compatibility for un-namespaced `reverse()` callers while migrating templates and tests.
 - **CRM Module-Level Choices:** `SecurityClearance` and `PresenceStatus` are module-level `TextChoices` in `crm.models`, not nested on `Contact`.
-- **CRM Contact Email Normalization:** Normalize contact emails to lowercase before `update_or_create` in CRM service modules.
+- **CRM Contact Email Normalization:** Normalize contact emails to lowercase before `update_or_create` in `home/services.py` (`ingest_website_contact_submission` / `_upsert_contact_by_email`).
 - **ModelForm Backfilled Fields:** When backfilling `ModelForm` fields in `model.save()` (e.g., `Invoice.customer_name` from `crm_company`/`crm_contact`), set `blank=True` on the model fields and enforce conditional presence in `Form.clean()`.
 - **TimeZone Display & Middleware Activation:** Ensure `TimeZone.__str__` returns a readable label, `TimezoneMiddleware` reads `user.timezone.timezone`, and `TimezoneMiddleware` is registered in `settings.base.MIDDLEWARE` for live activation.
+- **Diagnostics Middleware Ordering & Logging Propagation:** Keep `DiagnosticsSafeRedirectMiddleware` wrapping Wagtail's `RedirectMiddleware` in `settings.base.MIDDLEWARE` so `X-Diagnostics-Contract: 1` `404` responses skip `wagtailcore_site` redirect DB lookups (preventing `500` on unmigrated DBs), and keep `LOGGING['disable_existing_loggers'] = False` in `settings.integrations` so module-level loggers, one-time missing-engine warnings, and pytest `caplog` propagate cleanly.
 
 ---
 

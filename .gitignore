@@ -62,6 +62,9 @@ world.sql.json
 htmlcov/
 .pytest_cache/
 
+# Local diagnostic observations, screenshots, capture requests, and token
+.diagnostics/
+
 # Docker local overrides
 docker-compose.override.yml
 !docker-compose.override.yml.example

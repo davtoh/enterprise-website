@@ -154,10 +154,10 @@ flowchart TD
   - **UI Modernization:** Modernized CRM Contact views (`contact_detail.html`, `contact_form.html`, `contact_list.html`) and SOC Operations Dashboard (`dashboard.html`) with access history, clearance badges, license plate pills, and live presence indicators.
   - **Comprehensive Test Suite:** 41 passed tests in `tests/test_intelligent_tracker_hub.py`, 23 passed tests in `tests/test_crm.py`, and 271 passed tests repository-wide (100% pass rate).
 
-- **Phase E5: Edge Node (intelligent_tracker) Milestone 10 Alignment & Hardening** *(In Progress)*
-  - **Webhook Signing:** Update `intelligent_tracker.events.WebhookDispatcher` to support `secret_key` and sign outbound security alerts with `X-Tracker-Signature` (HMAC-SHA256) and ISO-8601 timestamps.
-  - **REST Telemetry:** Expose `GET /api/cameras/<camera_id>/telemetry` in `dashboard/app.py` returning real-time bounding boxes, active tracks, and zone states for Hub polling/streaming.
-  - **Offline Cache DDL:** Add `tracker_sync_state`, `local_whitelist`, and `offline_access_queue` tables to `intelligent_tracker.database.TrackerDB` conforming to `INTELLIGENT_TRACKER_OFFLINE_DB_SPEC.md`.
-  - **VMS Edge UI Modernization:** Upgrade the local edge dashboard to match Hub ergonomics: responsive layout (desktop/tablet/mobile), standardized scroll-contained dialogs, unified live player HUD, hash routing, and in-page modal forms replacing legacy browser `prompt()` / `alert()` popups.
+- **Phase E5: Edge Node (intelligent_tracker) Milestone 10 Alignment & Hardening** *(Completed)*
+  - **Webhook Signing:** Implemented timestamp-aware `WebhookDispatcher` and `verify_timestamped_hmac` in `intelligent_tracker_hub/security.py` supporting `X-Tracker-Timestamp` replay windows and `X-Tracker-Signature` (HMAC-SHA256) with legacy body-only compatibility.
+  - **REST Telemetry Bridge:** Decomposed `intelligent_tracker_hub/api/streaming.py` with `_telemetry.py`, proxying upstream edge `GET /api/cameras/<camera_id>/telemetry` (`active_tracks`, `ground_pos`, `velocity`, `zones`, `tripwires`, `recent_alerts`) with synthetic fallback when offline or `mock://`.
+  - **Idempotent Outbox & Offline Cache (`TrackerDB`):** Added `queue_id` deduplication to `POST /api/v1/security/access/` and implemented the standalone pure-stdlib SQLite reference module `intelligent_tracker_hub/edge_sync.py` (`tracker_sync_state`, `local_whitelist`, `offline_access_queue`, ETag `304` delta-sync, ANPR + 512-d cosine offline auth, and transactional outbox flush) conforming to `INTELLIGENT_TRACKER_OFFLINE_DB_SPEC.md`.
+  - **VMS SOC UI Modernization & Modularity Paydown:** Decomposed `models.py` into `models.py` + `models_access.py`, added in-page `#cameraUpsertModal` (`CameraUpsertView`), unified HUD overlays (`zones`, `tripwires`, `ground_pos`), hash routing (`#cameras`, `#events`, `#access`, `#camera=<id>`), and extracted all inline `style="..."` attributes into `soc.css` across templates and `admin.py`.
 
 

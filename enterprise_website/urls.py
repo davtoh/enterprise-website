@@ -25,8 +25,10 @@ from plugin_registry.admin_views import PluginMarketplaceView
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail import urls as wagtail_urls
 from wagtail.documents import urls as wagtaildocs_urls
+from enterprise_website.diagnostic_bridge import get_diagnostics_urlpatterns
 
 urlpatterns = [
+    *get_diagnostics_urlpatterns(),
     path('', include('home.urls')),
     path('favicon.ico', RedirectView.as_view(url=staticfiles_storage.url("favicon.ico"))),
     path('todo/', include('todo.urls')),

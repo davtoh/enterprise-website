@@ -3,24 +3,96 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _, gettext as _
+from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
 
+from location_management.models import Location
+from .api._telemetry import is_remote_edge_url
 from .models import (
+    Camera,
+    CameraStatus,
+    SecurityAuditLog,
     SecurityEvent,
     SecurityEventType,
     SecuritySeverity,
-    SecurityAuditLog,
-    Camera,
-    CameraStatus,
     VisitorAccessLog,
 )
-from .security import calculate_hmac_signature, get_tracker_secret_key
-from location_management.models import Location
+
+
+def _parse_site_id(raw_value: str | None) -> int | None:
+    """Parse optional site_id query parameter safely to an integer."""
+    if not raw_value:
+        return None
+    try:
+        return int(raw_value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _build_filtered_events_qs(params, site_id_int: int | None):
+    """Apply dashboard query filters to the SecurityEvent queryset."""
+    qs = SecurityEvent.objects.select_related("site", "resolved_by").all()
+    if site_id_int is not None:
+        qs = qs.filter(site_id=site_id_int)
+    if params.get("event_type"):
+        qs = qs.filter(event_type=params["event_type"])
+    if params.get("severity"):
+        qs = qs.filter(severity=params["severity"])
+    status_filter = params.get("status")
+    if status_filter == "unresolved":
+        qs = qs.filter(is_resolved=False)
+    elif status_filter == "resolved":
+        qs = qs.filter(is_resolved=True)
+    if params.get("camera_id"):
+        qs = qs.filter(camera_id__icontains=params["camera_id"])
+    return qs
+
+
+def _compute_event_kpis() -> dict:
+    """Compute top-level security event counts for the SOC header cards."""
+    return {
+        "total_events": SecurityEvent.objects.count(),
+        "unresolved_count": SecurityEvent.objects.filter(is_resolved=False).count(),
+        "critical_count": SecurityEvent.objects.filter(
+            severity=SecuritySeverity.CRITICAL, is_resolved=False
+        ).count(),
+        "high_count": SecurityEvent.objects.filter(
+            severity=SecuritySeverity.HIGH, is_resolved=False
+        ).count(),
+    }
+
+
+def _get_dashboard_cameras(site_id_int: int | None) -> tuple[list[Camera], int]:
+    """Load active cameras (auto-provisioning one demo camera if DB is empty)."""
+    qs = Camera.objects.filter(is_active=True).select_related("site")
+    if site_id_int is not None:
+        qs = qs.filter(site_id=site_id_int)
+    cameras_list = list(qs)
+    if not cameras_list and not Camera.objects.exists():
+        default_cam = Camera.objects.create(
+            camera_id="cam-north-gate-01",
+            name=_("North Perimeter Gate"),
+            stream_url="mock://",
+            status=CameraStatus.ONLINE,
+            fps=30,
+            resolution="1920x1080",
+            last_heartbeat=timezone.now(),
+        )
+        cameras_list = [default_cam]
+    online = sum(1 for c in cameras_list if c.is_alive or c.status == CameraStatus.ONLINE)
+    return cameras_list, online
+
+
+def _get_recent_access_logs(site_id_int: int | None) -> list[VisitorAccessLog]:
+    """Fetch the 10 most recent physical gate access logs for optional site filter."""
+    qs = VisitorAccessLog.objects.select_related("contact", "site")
+    if site_id_int is not None:
+        qs = qs.filter(site_id=site_id_int)
+    return list(qs.order_by("-timestamp")[:10])
 
 
 class SecurityDashboardView(LoginRequiredMixin, TemplateView):
@@ -33,102 +105,34 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        params = self.request.GET
+        selected_site_id = params.get("site_id")
+        site_id_int = _parse_site_id(selected_site_id)
 
-        events_qs = SecurityEvent.objects.select_related("site", "resolved_by").all()
+        events_qs = _build_filtered_events_qs(params, site_id_int)
+        page_obj = Paginator(events_qs, 15).get_page(params.get("page", 1))
+        cameras_list, cameras_online = _get_dashboard_cameras(site_id_int)
 
-        # Filtering parameters
-        event_type = self.request.GET.get("event_type")
-        severity = self.request.GET.get("severity")
-        status_filter = self.request.GET.get("status")
-        camera_id = self.request.GET.get("camera_id")
-        selected_site_id = self.request.GET.get("site_id")
-        layout_mode = self.request.GET.get("layout", "grid")
-
-        if selected_site_id:
-            try:
-                site_int = int(selected_site_id)
-                events_qs = events_qs.filter(site_id=site_int)
-            except ValueError:
-                pass
-        if event_type:
-            events_qs = events_qs.filter(event_type=event_type)
-        if severity:
-            events_qs = events_qs.filter(severity=severity)
-        if status_filter == "unresolved":
-            events_qs = events_qs.filter(is_resolved=False)
-        elif status_filter == "resolved":
-            events_qs = events_qs.filter(is_resolved=True)
-        if camera_id:
-            events_qs = events_qs.filter(camera_id__icontains=camera_id)
-
-        # Pagination
-        paginator = Paginator(events_qs, 15)
-        page_number = self.request.GET.get("page", 1)
-        page_obj = paginator.get_page(page_number)
-
-        # KPI Metrics
-        total_events = SecurityEvent.objects.count()
-        unresolved_count = SecurityEvent.objects.filter(is_resolved=False).count()
-        critical_count = SecurityEvent.objects.filter(severity=SecuritySeverity.CRITICAL, is_resolved=False).count()
-        high_count = SecurityEvent.objects.filter(severity=SecuritySeverity.HIGH, is_resolved=False).count()
-
-        # Cameras & Multi-Site Video Grid
-        cameras_qs = Camera.objects.filter(is_active=True).select_related("site")
-        if selected_site_id:
-            try:
-                cameras_qs = cameras_qs.filter(site_id=int(selected_site_id))
-            except ValueError:
-                pass
-
-        cameras_list = list(cameras_qs)
-
-        # Auto-provision a default demo camera if database has none
-        if not cameras_list and not Camera.objects.exists():
-            default_cam = Camera.objects.create(
-                camera_id="cam-north-gate-01",
-                name=_("North Perimeter Gate"),
-                stream_url="mock://",
-                status=CameraStatus.ONLINE,
-                fps=30,
-                resolution="1920x1080",
-                last_heartbeat=timezone.now(),
-            )
-            cameras_list = [default_cam]
-
-        cameras_online = sum(1 for c in cameras_list if c.is_alive or c.status == CameraStatus.ONLINE)
-        cameras_total = len(cameras_list)
-
-        # Recent Physical Access Logs (Phase E4)
-        recent_access_qs = VisitorAccessLog.objects.select_related("contact", "site")
-        if selected_site_id:
-            try:
-                recent_access_qs = recent_access_qs.filter(site_id=int(selected_site_id))
-            except ValueError:
-                pass
-        recent_access_logs = list(recent_access_qs.order_by("-timestamp")[:10])
-
+        ctx.update(_compute_event_kpis())
         ctx.update(
             {
                 "page_obj": page_obj,
                 "events": page_obj.object_list,
-                "total_events": total_events,
-                "unresolved_count": unresolved_count,
-                "critical_count": critical_count,
-                "high_count": high_count,
                 "cameras": cameras_list,
                 "cameras_online": cameras_online,
-                "cameras_total": cameras_total,
-                "active_cameras": cameras_total,
-                "recent_access_logs": recent_access_logs,
+                "cameras_total": len(cameras_list),
+                "active_cameras": len(cameras_list),
+                "recent_access_logs": _get_recent_access_logs(site_id_int),
                 "event_types": SecurityEventType.choices,
                 "severities": SecuritySeverity.choices,
-                "selected_event_type": event_type or "",
-                "selected_severity": severity or "",
-                "selected_status": status_filter or "",
-                "selected_camera_id": camera_id or "",
+                "selected_event_type": params.get("event_type") or "",
+                "selected_severity": params.get("severity") or "",
+                "selected_status": params.get("status") or "",
+                "selected_camera_id": params.get("camera_id") or "",
                 "selected_site_id": selected_site_id or "",
-                "layout_mode": layout_mode,
+                "layout_mode": params.get("layout", "grid"),
                 "locations": Location.objects.filter(is_active=True),
+                "camera_statuses": CameraStatus.choices,
             }
         )
         return ctx
@@ -184,52 +188,103 @@ class SecurityAuditLogListView(LoginRequiredMixin, ListView):
         return qs
 
 
+def _create_simulated_event(post_data) -> SecurityEvent:
+    """Create a simulated local SecurityEvent and matching audit log record."""
+    event_type = post_data.get("event_type", SecurityEventType.INTRUSION)
+    camera_id = post_data.get("camera_id", "cam-north-gate-01")
+    zone_name = post_data.get("zone_name", "Perimeter Zone A")
+    site_id = post_data.get("site_id")
+    site_obj = Location.objects.filter(id=site_id).first() if site_id else None
+    severity = (
+        SecuritySeverity.CRITICAL
+        if event_type == SecurityEventType.FALL_DETECTED
+        else SecuritySeverity.HIGH
+    )
+    event = SecurityEvent.objects.create(
+        event_id=uuid.uuid4(),
+        event_type=event_type,
+        camera_id=camera_id,
+        site=site_obj,
+        timestamp=timezone.now(),
+        metadata={"zone_name": zone_name, "confidence": 0.95, "dwell_seconds": 12.4, "simulated": True},
+        severity=severity,
+    )
+    SecurityAuditLog.objects.create(
+        ip_address="127.0.0.1",
+        endpoint="/security/simulate/",
+        http_method="POST",
+        signature_header="simulated-local-dispatch",
+        signature_valid=True,
+        event_id=str(event.event_id),
+        status_code=201,
+        raw_payload=f"Simulated local dispatch: {event.event_type} on {camera_id}",
+        processed_successfully=True,
+    )
+    return event
+
+
 class SecurityMockDispatchView(LoginRequiredMixin, View):
     """
     Developer/Operator helper tool to simulate an edge AI vision alert payload locally with HMAC signing.
     """
 
     def post(self, request):
-        event_type = request.POST.get("event_type", SecurityEventType.INTRUSION)
-        camera_id = request.POST.get("camera_id", "cam-north-gate-01")
-        zone_name = request.POST.get("zone_name", "Perimeter Zone A")
-        site_id = request.POST.get("site_id")
-
-        site_obj = None
-        if site_id:
-            site_obj = Location.objects.filter(id=site_id).first()
-
-        event = SecurityEvent.objects.create(
-            event_id=uuid.uuid4(),
-            event_type=event_type,
-            camera_id=camera_id,
-            site=site_obj,
-            timestamp=timezone.now(),
-            metadata={
-                "zone_name": zone_name,
-                "confidence": 0.95,
-                "dwell_seconds": 12.4,
-                "simulated": True,
-            },
-            severity=(
-                SecuritySeverity.CRITICAL
-                if event_type == SecurityEventType.FALL_DETECTED
-                else SecuritySeverity.HIGH
-            ),
-        )
-
-        # Log simulated audit entry
-        SecurityAuditLog.objects.create(
-            ip_address="127.0.0.1",
-            endpoint="/security/simulate/",
-            http_method="POST",
-            signature_header="simulated-local-dispatch",
-            signature_valid=True,
-            event_id=str(event.event_id),
-            status_code=201,
-            raw_payload=f"Simulated local dispatch: {event.event_type} on {camera_id}",
-            processed_successfully=True,
-        )
-
+        event = _create_simulated_event(request.POST)
         messages.success(request, _("Simulated security event %s created successfully.") % event.event_id)
         return redirect("intelligent_tracker_hub:dashboard")
+
+
+def _is_valid_camera_stream_url(stream_url: str) -> bool:
+    """Allow empty, mock://, simulated://, or safe non-metadata HTTP(S) camera URLs."""
+    if not stream_url or stream_url.startswith(("mock://", "simulated://")):
+        return True
+    return is_remote_edge_url(stream_url)
+
+
+def _upsert_camera_from_post(post_data) -> tuple[Camera | None, bool, str]:
+    """Validate POST payload and create or update a Camera configuration."""
+    camera_id = (post_data.get("camera_id") or "").strip()
+    name = (post_data.get("name") or "").strip()
+    stream_url = (post_data.get("stream_url") or "mock://").strip()
+    if not camera_id or not name:
+        return None, False, _("Camera ID and name are required.")
+    if not _is_valid_camera_stream_url(stream_url):
+        return None, False, _("Stream URL must be empty, mock://, or a valid HTTP(S) edge endpoint.")
+    try:
+        fps = max(1, min(120, int(post_data.get("fps") or 30)))
+    except (ValueError, TypeError):
+        fps = 30
+    site_id = _parse_site_id(post_data.get("site_id"))
+    site_obj = Location.objects.filter(id=site_id).first() if site_id else None
+    raw_status = (post_data.get("status") or CameraStatus.OFFLINE).strip().upper()
+    valid_statuses = {choice[0] for choice in CameraStatus.choices}
+    cam_status = raw_status if raw_status in valid_statuses else CameraStatus.OFFLINE
+    camera, created = Camera.objects.update_or_create(
+        camera_id=camera_id,
+        defaults={
+            "name": name,
+            "site": site_obj,
+            "stream_url": stream_url,
+            "fps": fps,
+            "resolution": (post_data.get("resolution") or "1920x1080").strip()[:50],
+            "status": cam_status,
+            "is_active": post_data.get("is_active", "on") != "off",
+        },
+    )
+    return camera, created, ""
+
+
+class CameraUpsertView(LoginRequiredMixin, View):
+    """In-page SOC modal handler to register or update an edge camera node."""
+
+    def post(self, request):
+        camera, created, error = _upsert_camera_from_post(request.POST)
+        if error:
+            messages.error(request, error)
+        elif created:
+            messages.success(request, _("Camera %s registered.") % camera.camera_id)
+        else:
+            messages.success(request, _("Camera %s updated.") % camera.camera_id)
+        dashboard_url = reverse("intelligent_tracker_hub:dashboard")
+        anchor = f"#camera={camera.camera_id}" if camera else "#cameras"
+        return redirect(f"{dashboard_url}{anchor}")

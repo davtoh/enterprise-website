@@ -124,7 +124,7 @@ def _render_base_header(manifest: SiteManifest) -> str:
         "load_dotenv(BASE_DIR / '.env')\n\n"
         "SECRET_KEY = os.getenv('SECRET_KEY') or get_random_secret_key()\n"
         "DEBUG = os.getenv('DEBUG', 'True') == 'True'\n"
-        "ALLOWED_HOSTS = [h.strip() for h in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]\n\n"
+        "ALLOWED_HOSTS = [h.strip() for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h.strip()]\n\n"
         f"ROOT_URLCONF = '{pkg}.urls'\n"
         f"WSGI_APPLICATION = '{pkg}.wsgi.application'\n"
         f"ASGI_APPLICATION = '{pkg}.routing.application'\n"
@@ -166,7 +166,7 @@ def _render_base_templates_and_i18n(manifest: SiteManifest) -> str:
         f"LANGUAGES = [\n{lang_lines}\n]\n"
         "LOCALE_PATHS = [BASE_DIR / 'locale']\nROSETTA_MESSAGES_PER_PAGE = 50\n"
         f"WAGTAIL_SITE_NAME = {manifest.display_name!r}\n"
-        "WAGTAILADMIN_BASE_URL = os.getenv('WAGTAILADMIN_BASE_URL', 'http://localhost:8000')\n"
+        "WAGTAILADMIN_BASE_URL = os.getenv('WAGTAILADMIN_BASE_URL', '')\n"
         "WAGTAIL_I18N_ENABLED = True\nWAGTAIL_CONTENT_LANGUAGES = LANGUAGES\n"
         "WAGTAILSEARCH_BACKENDS = {'default': {'BACKEND': 'wagtail.search.backends.database'}}\n"
     )
@@ -187,7 +187,6 @@ def render_settings_storage(manifest: SiteManifest) -> str:
     pkg = manifest.project_name
     sqlite_default = "True" if manifest.database == "sqlite" else "False"
     engine = "django.db.backends.mysql" if manifest.database == "mysql" else "django.db.backends.postgresql"
-    port = "3306" if manifest.database == "mysql" else "5432"
     return (
         f'"""Storage, database, and channels configuration for {pkg}."""\n\n'
         f"import os\nimport sys\nfrom {pkg}.settings.base import BASE_DIR\n\n"
@@ -198,7 +197,7 @@ def render_settings_storage(manifest: SiteManifest) -> str:
         "    DATABASES = {'default': {\n"
         f"        'ENGINE': os.getenv('DB_ENGINE', '{engine}'), 'NAME': os.getenv('DB_NAME', '{pkg}'),\n"
         "        'USER': os.getenv('DB_USER', ''), 'PASSWORD': os.getenv('DB_PASSWORD', ''),\n"
-        f"        'HOST': os.getenv('DB_HOST', ''), 'PORT': os.getenv('DB_PORT', '{port}'),\n"
+        "        'HOST': os.getenv('DB_HOST', ''), 'PORT': os.getenv('DB_PORT', ''),\n"
         "    }}\n\n"
         "STATIC_URL = '/static/'\nSTATIC_ROOT = BASE_DIR / 'staticfiles'\n"
         "STATICFILES_DIRS = [BASE_DIR / 'static']\n"

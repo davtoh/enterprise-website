@@ -1139,3 +1139,62 @@
     - `tests/test_timezone_management.py` (4 tests): verified `TimezoneMiddleware` activation with `Asia/Tokyo`, deactivation fallback to default, and `set_timezone` view.
     - `tests/test_plugin_registry.py` (8 tests): verified autodiscovery across all apps, menu hierarchy synchronization, idempotency, URL resolution, permission visibility, and `dynamic_menu` context processor.
     - `tests/test_rest_api.py` (5 tests): verified API root, paginated users list, user details, and dynamic attribute filtering (`?val=username&val=email`).
+
+## [2026-11-15] feat: Step 4 Milestone 2: ERP Modular Models, Public Catalog & CRM Invoice Link
+- **Type**: feat
+- **Summary**: Split erp/models.py into erp/models/ package, added Product.is_published/public_summary, ProductShowcaseBlock, dynamic ProductsView catalog, and Invoice CRM backfill.
+- **Files** (16):
+  - `cms/blocks.py`
+  - `erp/forms.py`
+  - `erp/models.py`
+  - `erp/plugin.py`
+  - `erp/views/invoices.py`
+  - `home/templates/home/products.html`
+  - `home/views.py`
+  - `tests/erp/test_invoices_and_pdf.py`
+  - ... (+8 more)
+- **Verification**: pytest tests/erp/ tests/crm/ tests/test_home.py tests/test_cms.py
+
+## [2026-11-16] feat: Step 5 M1: Unified /api/v1/ (drf-spectacular) & AppPlugin.api_urlpatterns
+- **Type**: feat
+- **Summary**: Added drf-spectacular, django-filter, django-import-export, and django-htmx; mounted /api/v1/schema/, /api/v1/docs/, /api/v1/redoc/, and active plugin API routes via get_active_api_urlpatterns().
+- **Files** (12):
+  - `.TODO/step_5_unified_api_and_modularity_paydown.md`
+  - `AGENTS.md`
+  - `enterprise_website/settings/apps.py`
+  - `enterprise_website/settings/base.py`
+  - `enterprise_website/settings/integrations.py`
+  - `enterprise_website/urls.py`
+  - `plugin_registry/registry.py`
+  - `requirements/base.txt`
+  - ... (+4 more)
+- **Verification**: pytest tests/test_rest_api.py tests/test_plugin_registry.py tests/tracker/
+
+## [2026-11-16] feat: Step 5 M2: Ecosystem Ops (django-filter, django-import-export & django-htmx)
+- **Type**: feat
+- **Summary**: Added FilterSets, Unfold ImportExportModelAdmin resources, and HTMX partial table rendering across crm, erp, and location_management.
+- **Files** (27):
+  - `crm/admin.py`
+  - `crm/templates/crm/company_list.html`
+  - `crm/templates/crm/contact_list.html`
+  - `crm/templates/crm/lead_list.html`
+  - `crm/views/companies.py`
+  - `crm/views/contacts.py`
+  - `crm/views/leads.py`
+  - `erp/admin.py`
+  - ... (+19 more)
+- **Verification**: pytest tests/crm/ tests/erp/ tests/test_home.py
+
+## [2026-11-16] refactor: Step 5 Milestone 3: Modularity Budget Paydown & Master Roadmap Sign-Off
+- **Type**: refactor
+- **Summary**: Decomposed erp/pdf.py, intelligent_tracker_hub/api/*.py (with shared _helpers.py), and dashboard.html into 7 partials; all 468 pytest tests and modularity audits pass.
+- **Files** (8):
+  - `erp/pdf.py`
+  - `intelligent_tracker_hub/api/access_control.py`
+  - `intelligent_tracker_hub/api/security_events.py`
+  - `intelligent_tracker_hub/api/video_evidence.py`
+  - `intelligent_tracker_hub/api/video_streaming.py`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html`
+  - `intelligent_tracker_hub/api/_helpers.py`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/`
+- **Verification**: pytest

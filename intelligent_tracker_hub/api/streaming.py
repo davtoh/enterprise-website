@@ -2,6 +2,7 @@ import io
 import logging
 import math
 import time
+
 import requests
 from PIL import Image, ImageDraw
 
@@ -12,9 +13,17 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import Camera, SecurityEvent
+from ..models import Camera
+from ._telemetry import (
+    build_edge_telemetry_url,
+    build_synthetic_telemetry,
+    is_remote_edge_url,
+    normalize_edge_telemetry,
+)
 
 logger = logging.getLogger(__name__)
+
+_EDGE_TELEMETRY_TIMEOUT = 1.5
 
 __all__ = [
     "generate_synthetic_mjpeg_stream",
@@ -24,92 +33,71 @@ __all__ = [
 ]
 
 
+def _draw_mjpeg_chrome(draw, camera_label: str, camera_id: str, now_str: str, frame_idx: int, fps: int) -> None:
+    """Render grid, header recording bar, and footer telemetry onto a synthetic frame."""
+    for y_line in range(60, 360, 60):
+        draw.line([(0, y_line), (640, y_line)], fill=(28, 35, 45), width=1)
+    for x_line in range(80, 640, 80):
+        draw.line([(x_line, 0), (x_line, 360)], fill=(28, 35, 45), width=1)
+
+    draw.rectangle([(0, 0), (640, 28)], fill=(12, 15, 20))
+    dot_color = (239, 68, 68) if (frame_idx % 20 < 10) else (120, 20, 20)
+    draw.ellipse([(12, 9), (22, 19)], fill=dot_color)
+    draw.text((28, 8), f"REC [LIVE]  |  {camera_label.upper()} ({camera_id})", fill=(240, 240, 240))
+    draw.text((450, 8), f"{now_str} UTC", fill=(52, 211, 153))
+
+    draw.rectangle([(0, 336), (640, 360)], fill=(12, 15, 20))
+    draw.text(
+        (12, 340),
+        f"FPS: {fps}  |  RES: 1920x1080  |  EDGE INFERENCE: YOLOv11s-Pose + OSNet  |  SIMULATED STREAM",
+        fill=(156, 163, 175),
+    )
+
+
+def _draw_mjpeg_target(draw, frame_idx: int) -> None:
+    """Render animated synthetic tracked bounding box on a frame."""
+    t = frame_idx * 0.08
+    center_x = int(320 + 160 * math.sin(t))
+    center_y = int(180 + 70 * math.cos(t * 0.7))
+    w, h = 90, 140
+    box_left = max(20, min(530, center_x - w // 2))
+    box_top = max(40, min(180, center_y - h // 2))
+    draw.rectangle([box_left, box_top, box_left + w, box_top + h], outline=(16, 185, 129), width=2)
+    draw.rectangle([(box_left, box_top - 16), (box_left + 88, box_top)], fill=(16, 185, 129))
+    draw.text((box_left + 4, box_top - 14), "TRACK-42 [STAFF]", fill=(12, 15, 20))
+
+
+def _encode_mjpeg_chunk(img: Image.Image) -> bytes:
+    """Encode a PIL image as a multipart MJPEG frame boundary chunk."""
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=75)
+    jpeg_bytes = buf.getvalue()
+    return (
+        b"--frame\r\n"
+        b"Content-Type: image/jpeg\r\n"
+        b"Content-Length: "
+        + str(len(jpeg_bytes)).encode("ascii")
+        + b"\r\n\r\n"
+        + jpeg_bytes
+        + b"\r\n"
+    )
+
+
 def generate_synthetic_mjpeg_stream(
     camera_id: str, name: str = "", fps: int = 15, max_frames: int = None
 ):
-    """
-    Generates a high-fidelity synthetic surveillance MJPEG stream with dynamic timestamps,
-    camera telemetry, animated target bounding box, and simulated sensor scanlines.
-    Used for offline testing, CI/CD verification, and fallback when edge nodes are unreachable.
-    """
+    """Generate a synthetic MJPEG stream with animated tracks for testing and fallback."""
     frame_idx = 0
     camera_label = name or camera_id
     delay = 1.0 / max(1, min(fps, 30))
 
-    while True:
-        if max_frames is not None and frame_idx >= max_frames:
-            break
-
+    while max_frames is None or frame_idx < max_frames:
         now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-4]
-
-        # 640x360 security canvas
         img = Image.new("RGB", (640, 360), color=(18, 22, 28))
         draw = ImageDraw.Draw(img)
-
-        # Subtle grid background lines
-        for y_line in range(60, 360, 60):
-            draw.line([(0, y_line), (640, y_line)], fill=(28, 35, 45), width=1)
-        for x_line in range(80, 640, 80):
-            draw.line([(x_line, 0), (x_line, 360)], fill=(28, 35, 45), width=1)
-
-        # Header overlay
-        draw.rectangle([(0, 0), (640, 28)], fill=(12, 15, 20))
-        # Recording indicator: blinking red dot
-        dot_color = (239, 68, 68) if (frame_idx % 20 < 10) else (120, 20, 20)
-        draw.ellipse([(12, 9), (22, 19)], fill=dot_color)
-        draw.text(
-            (28, 8),
-            f"REC [LIVE]  |  {camera_label.upper()} ({camera_id})",
-            fill=(240, 240, 240),
-        )
-        draw.text((450, 8), f"{now_str} UTC", fill=(52, 211, 153))
-
-        # Dynamic moving target (simulating YOLOv11 tracker)
-        t = frame_idx * 0.08
-        center_x = int(320 + 160 * math.sin(t))
-        center_y = int(180 + 70 * math.cos(t * 0.7))
-        w, h = 90, 140
-        box_left = max(20, min(530, center_x - w // 2))
-        box_top = max(40, min(180, center_y - h // 2))
-        box_right = box_left + w
-        box_bottom = box_top + h
-
-        # Draw bounding box with corner crosshairs
-        draw.rectangle(
-            [box_left, box_top, box_right, box_bottom],
-            outline=(16, 185, 129),
-            width=2,
-        )
-        # Target label banner
-        draw.rectangle(
-            [(box_left, box_top - 16), (box_left + 88, box_top)],
-            fill=(16, 185, 129),
-        )
-        draw.text((box_left + 4, box_top - 14), "TRACK-42 [STAFF]", fill=(12, 15, 20))
-
-        # Footer overlay: Model telemetry
-        draw.rectangle([(0, 336), (640, 360)], fill=(12, 15, 20))
-        draw.text(
-            (12, 340),
-            f"FPS: {fps}  |  RES: 1920x1080  |  EDGE INFERENCE: YOLOv11s-Pose + OSNet  |  SIMULATED STREAM",
-            fill=(156, 163, 175),
-        )
-
-        # Output JPEG bytes
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=75)
-        jpeg_bytes = buf.getvalue()
-
-        yield (
-            b"--frame\r\n"
-            b"Content-Type: image/jpeg\r\n"
-            b"Content-Length: "
-            + str(len(jpeg_bytes)).encode("ascii")
-            + b"\r\n\r\n"
-            + jpeg_bytes
-            + b"\r\n"
-        )
-
+        _draw_mjpeg_chrome(draw, camera_label, camera_id, now_str, frame_idx, fps)
+        _draw_mjpeg_target(draw, frame_idx)
+        yield _encode_mjpeg_chunk(img)
         frame_idx += 1
         if max_frames is None:
             time.sleep(delay)
@@ -122,15 +110,8 @@ def stream_mjpeg_gateway(
     fps: int = 15,
     max_frames: int = None,
 ):
-    """
-    Attempts to proxy real edge MJPEG stream from stream_url.
-    If stream_url is unreachable, mock, or fails, seamlessly falls back to synthetic stream generation.
-    """
-    if (
-        not stream_url
-        or stream_url.startswith("mock://")
-        or stream_url.startswith("simulated://")
-    ):
+    """Proxy an edge MJPEG stream, falling back to synthetic frames if unreachable."""
+    if not is_remote_edge_url(stream_url):
         yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
         return
 
@@ -153,16 +134,30 @@ def stream_mjpeg_gateway(
             e,
         )
 
-    # Fallback to synthetic stream
     yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
 
 
+def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
+    """Poll upstream edge GET /api/cameras/<camera_id>/telemetry; return None on failure."""
+    telemetry_url = build_edge_telemetry_url(camera)
+    if not telemetry_url:
+        return None
+    try:
+        response = requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT)
+        if response.status_code != 200:
+            logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
+            return None
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return None
+        return normalize_edge_telemetry(payload, camera, now)
+    except Exception as exc:
+        logger.warning("Edge telemetry fetch failed for %s (%s): %s.", camera.camera_id, telemetry_url, exc)
+        return None
+
+
 class LiveStreamProxyApiView(APIView):
-    """
-    Live Stream Reverse Proxy Gateway.
-    Proxies multipart/x-mixed-replace MJPEG camera streams across NAT/WAN boundaries.
-    Automatically generates synthetic frames if edge node is offline or when requested (?mock=1).
-    """
+    """Live Stream Reverse Proxy Gateway for multipart MJPEG streams with synthetic fallback."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -173,11 +168,8 @@ class LiveStreamProxyApiView(APIView):
         stream_url = camera.stream_url if (camera and not request.GET.get("mock")) else ""
         fps = camera.fps if camera else 15
 
-        # Test helper: ?single_frame=1 or ?frames=N
-        max_frames = None
-        if request.GET.get("single_frame") == "1":
-            max_frames = 1
-        elif request.GET.get("frames"):
+        max_frames = 1 if request.GET.get("single_frame") == "1" else None
+        if max_frames is None and request.GET.get("frames"):
             try:
                 max_frames = int(request.GET.get("frames"))
             except ValueError:
@@ -190,29 +182,16 @@ class LiveStreamProxyApiView(APIView):
             fps=fps,
             max_frames=max_frames,
         )
-
-        response = StreamingHttpResponse(
-            stream_gen,
-            content_type="multipart/x-mixed-replace; boundary=frame",
-        )
+        response = StreamingHttpResponse(stream_gen, content_type="multipart/x-mixed-replace; boundary=frame")
         response["Cache-Control"] = "no-cache, private"
         response["Pragma"] = "no-cache"
         response["X-Camera-ID"] = camera_id
-        is_real_edge = bool(
-            stream_url
-            and not stream_url.startswith("mock://")
-            and not stream_url.startswith("simulated://")
-        )
-        response["X-Stream-Source"] = "edge-proxy" if is_real_edge else "synthetic-mock"
+        response["X-Stream-Source"] = "edge-proxy" if is_remote_edge_url(stream_url) else "synthetic-mock"
         return response
 
 
 class LiveTelemetryStreamApiView(APIView):
-    """
-    Real-time Camera Telemetry API.
-    Provides bounding boxes, active track IDs, person classifications, and spatial zones
-    for HTML5 Canvas overlay synchronization.
-    """
+    """Real-time Camera Telemetry API proxying edge nodes with synthetic fallback."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -220,73 +199,7 @@ class LiveTelemetryStreamApiView(APIView):
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         now = timezone.now()
-
-        # Dynamic smooth animated bounding box coordinates
-        t = now.timestamp() * 0.5
-        norm_x = round(0.40 + 0.20 * math.sin(t), 3)
-        norm_y = round(0.40 + 0.15 * math.cos(t * 0.7), 3)
-        norm_w = 0.14
-        norm_h = 0.35
-
-        active_tracks = [
-            {
-                "track_id": 42,
-                "label": "Authorized Staff",
-                "clearance": "STAFF",
-                "confidence": 0.97,
-                "bbox": [
-                    round(max(0.05, norm_y - norm_h / 2), 3),
-                    round(max(0.05, norm_x - norm_w / 2), 3),
-                    round(min(0.95, norm_y + norm_h / 2), 3),
-                    round(min(0.95, norm_x + norm_w / 2), 3),
-                ],
-                "status": "authorized",
-                "color": "#10b981",
-                "dwell_seconds": round(12.5 + (now.second % 30), 1),
-            }
-        ]
-
-        # Check if there is an unresolved active event on this camera to display as alert!
-        unresolved_event = (
-            SecurityEvent.objects.filter(camera_id=camera_id, is_resolved=False)
-            .order_by("-timestamp")
-            .first()
-        )
-        if unresolved_event:
-            active_tracks.append(
-                {
-                    "track_id": 99,
-                    "label": unresolved_event.get_event_type_display(),
-                    "clearance": "RESTRICTED",
-                    "confidence": unresolved_event.confidence or 0.94,
-                    "bbox": [0.25, 0.65, 0.65, 0.85],
-                    "status": "intrusion",
-                    "color": "#ef4444",
-                    "dwell_seconds": unresolved_event.dwell_seconds or 18.0,
-                    "event_id": str(unresolved_event.event_id),
-                }
-            )
-
-        zones = [
-            {
-                "name": unresolved_event.zone_name if unresolved_event else "Main Perimeter",
-                "status": "ALARM" if unresolved_event else "CLEAR",
-                "occupancy": len(active_tracks),
-            }
-        ]
-
-        data = {
-            "camera_id": camera_id,
-            "camera_name": camera.name if camera else camera_id,
-            "site_id": camera.site_id if camera else None,
-            "site_name": camera.site.name if (camera and camera.site) else "",
-            "status": camera.status if camera else "ONLINE",
-            "is_alive": camera.is_alive if camera else True,
-            "fps": camera.fps if camera else 30,
-            "resolution": camera.resolution if camera else "1920x1080",
-            "timestamp": now.isoformat(),
-            "active_tracks": active_tracks,
-            "zones": zones,
-        }
+        data = None if request.GET.get("mock") else _fetch_edge_camera_telemetry(camera, now)
+        if data is None:
+            data = build_synthetic_telemetry(camera, camera_id, now)
         return Response(data, status=status.HTTP_200_OK)
-

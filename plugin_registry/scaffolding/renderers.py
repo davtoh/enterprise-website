@@ -118,13 +118,15 @@ def render_env_example(manifest: SiteManifest) -> str:
     """Render `.env.example` tailored to the manifest database and plugins."""
     use_sqlite = "True" if manifest.database == "sqlite" else "False"
     labs_flag = "True" if manifest.enable_labs else "False"
+    db_port = "3306" if manifest.database == "mysql" else ("5432" if manifest.database == "postgres" else "")
     return (
         f"# Environment configuration for {manifest.display_name}\n"
         "DEBUG=True\nSECRET_KEY=replace-with-secure-random-key\n"
         "ALLOWED_HOSTS=localhost,127.0.0.1\n"
+        "WAGTAILADMIN_BASE_URL=http://localhost:8000\n"
         f"SITE_THEME={manifest.theme}\nENABLE_LABS_PLUGINS={labs_flag}\n"
         f"USE_SQLITE={use_sqlite}\nDB_NAME={manifest.project_name}\n"
-        "DB_USER=\nDB_PASSWORD=\nDB_HOST=\nDB_PORT=\n"
+        f"DB_USER=\nDB_PASSWORD=\nDB_HOST=\nDB_PORT={db_port}\n"
         "REDIS_URL=\nCELERY_TASK_ALWAYS_EAGER=True\n"
     )
 

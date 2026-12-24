@@ -1,6 +1,6 @@
 {% load i18n %}
 <!-- Live Video Matrix Grid -->
-<div class="row g-3 mb-4" id="videoMatrixContainer">
+<div class="row g-3 mb-4" id="videoMatrixContainer" data-section="cameras">
   {% for cam in cameras %}
     <div class="{% if layout_mode == 'solo' %}col-12{% elif layout_mode == '3x3' %}col-md-6 col-lg-4{% else %}col-md-6{% endif %}">
       <div class="card bg-dark text-white border-secondary shadow-sm h-100 camera-tile" id="tile-{{ cam.camera_id }}">
@@ -11,7 +11,7 @@
               <i class="fa fa-circle small"></i>
               <span>{{ cam.get_status_display }}</span>
             </span>
-            <span class="fw-bold text-light small text-truncate" style="max-width: 180px;" title="{{ cam.name }}">
+            <span class="fw-bold text-light small text-truncate soc-cam-name" title="{{ cam.name }}">
               {{ cam.name }}
             </span>
           </div>
@@ -20,7 +20,7 @@
               {{ cam.camera_id }}
             </span>
             {% if cam.site %}
-              <span class="badge bg-info bg-opacity-25 text-info small text-truncate" style="max-width: 110px;">
+              <span class="badge bg-info bg-opacity-25 text-info small text-truncate soc-cam-site">
                 {{ cam.site.name }}
               </span>
             {% endif %}
@@ -28,7 +28,7 @@
         </div>
 
         <!-- Video Player Frame with Layered Canvas -->
-        <div class="card-body p-0 position-relative bg-black d-flex align-items-center justify-content-center" style="min-height: 240px; overflow: hidden;">
+        <div class="card-body p-0 position-relative bg-black d-flex align-items-center justify-content-center soc-player-frame">
           <!-- Live MJPEG Stream Image -->
           <img src="{% url 'intelligent_tracker_api:camera_stream_live' cam.camera_id %}"
                alt="Live Stream {{ cam.name }}"
@@ -39,12 +39,11 @@
 
           <!-- Layered HTML5 Telemetry Canvas -->
           <canvas id="canvas-overlay-{{ cam.camera_id }}"
-                  class="position-absolute top-0 start-0 w-100 h-100"
-                  style="pointer-events: none; z-index: 10;">
+                  class="position-absolute top-0 start-0 w-100 h-100 soc-telemetry-canvas">
           </canvas>
 
           <!-- Telemetry HUD Badge Overlay -->
-          <div class="position-absolute bottom-0 start-0 p-2 d-flex gap-2" style="z-index: 15; background: rgba(0,0,0,0.4); border-top-right-radius: 6px;">
+          <div class="position-absolute bottom-0 start-0 p-2 d-flex flex-wrap gap-2 soc-hud-overlay">
             <span class="badge bg-black bg-opacity-75 text-success small font-monospace" id="fps-badge-{{ cam.camera_id }}">
               FPS: {{ cam.fps }}
             </span>
@@ -53,6 +52,9 @@
             </span>
             <span class="badge bg-black bg-opacity-75 text-info small font-monospace" id="occupancy-badge-{{ cam.camera_id }}">
               OCC: 1
+            </span>
+            <span class="badge bg-black bg-opacity-75 text-warning small font-monospace" id="source-badge-{{ cam.camera_id }}">
+              INIT
             </span>
           </div>
         </div>
@@ -64,6 +66,22 @@
             {% if cam.last_heartbeat %}{{ cam.last_heartbeat|date:"H:i:s" }} UTC{% else %}{% trans "Active" %}{% endif %}
           </small>
           <div class="btn-group btn-group-sm">
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    id="btn-edit-cam-{{ cam.camera_id }}"
+                    data-bs-toggle="modal"
+                    data-bs-target="#cameraUpsertModal"
+                    data-cam-id="{{ cam.camera_id }}"
+                    data-cam-name="{{ cam.name }}"
+                    data-cam-url="{{ cam.stream_url }}"
+                    data-cam-site="{{ cam.site_id|default:'' }}"
+                    data-cam-status="{{ cam.status }}"
+                    data-cam-fps="{{ cam.fps }}"
+                    data-cam-res="{{ cam.resolution }}"
+                    onclick="populateCameraModal(this)"
+                    title="{% trans 'Configure Camera' %}">
+              <i class="fa fa-sliders"></i>
+            </button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleStreamPlay('{{ cam.camera_id }}')" id="btn-play-{{ cam.camera_id }}" title="{% trans 'Pause/Resume Stream' %}">
               <i class="fa fa-pause"></i>
             </button>

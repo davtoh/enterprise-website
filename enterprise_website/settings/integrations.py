@@ -18,7 +18,7 @@ EMAIL_PORT = '1025'
 # logging  https://docs.djangoproject.com/en/dev/topics/logging/
 LOGGING = {
     'version': 1,
-    'disable_existing_loggers': True,
+    'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
             'format': '%(levelname)s %(asctime)s %(module)s %(process)d %(thread)d %(message)s'
