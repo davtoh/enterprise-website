@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026-12-26] feat: Unified ASGI WebSocket entrypoint, SQLite WAL/timeout, request error logging & OBS-009 closure
+- **Type**: feat
+- **Summary**: Mounted AuthMiddlewareStack(URLRouter(task_runner.routing.websocket_urlpatterns)) under websocket in enterprise_website/asgi.py to match routing.py and Dockerfile CMD; configured SQLite timeout=20 with WAL/NORMAL pragmas and env-configurable DB_CONN_MAX_AGE (default 60) for non-SQLite databases; added console handler to django.request ERROR logging; added tests/test_asgi_runtime_config.py; resolved OBS-009.
+- **Files** (4):
+  - `enterprise_website/asgi.py`
+  - `enterprise_website/settings/storage.py`
+  - `enterprise_website/settings/integrations.py`
+  - `tests/test_asgi_runtime_config.py`
+- **Verification**: pytest tests/test_asgi_runtime_config.py tests/tracker/ tests/test_task_runner.py -v (123 passed); pytest -q (605 passed)
+
 ## [2026-12-20] feat: Phase E5 M3: TrackerDB offline sync engine, VMS SOC camera modal & HUD, and zero inline styles
 - **Type**: feat
 - **Summary**: Implemented standalone pure-stdlib TrackerDB and EdgeSyncClient (edge_sync.py + _edge_db_schema.py) matching INTELLIGENT_TRACKER_OFFLINE_DB_SPEC.md with ETag 304 delta-sync, ANPR/tag/512-d cosine offline auth, and idempotent outbox flush. Upgraded VMS SOC dashboard with CameraUpsertView (#cameraUpsertModal), unified canvas HUD overlays (zones, tripwires, ground_pos), hash routing, and zero inline styles across SOC templates and admin.py via soc.css. Added 8 tests in tests/tracker/test_edge_sync.py and marked Phase E5 Completed in INTELLIGENT_TRACKER_INTEGRATION_PLAN.md.
@@ -129,18 +139,4 @@
   - `plugin_registry/scaffolding/generator.py`
   - `plugin_registry/scaffolding/renderers.py`
   - `plugin_registry/scaffolding/settings_renderers.py`
-- **Verification**: pytest tests/test_create_site.py tests/test_plugin_registry.py tests/test_home.py tests/test_cms.py
-
-## [2026-11-19] feat: create_site Milestone 1: SiteManifest, Dependency Resolver & AI Blueprint Advisor
-- **Type**: feat
-- **Summary**: Added SiteManifest schema/JSON IO, transitive AppPlugin dependency resolver, optional --ai blueprint advisor with offline heuristic fallback, and optional-app guards in home/services.py and cms/blocks.py.
-- **Files** (8):
-  - `.TODO/create_site_scaffolding_wizard.md`
-  - `AGENTS.md`
-  - `cms/blocks.py`
-  - `erp/plugin.py`
-  - `home/services.py`
-  - `intelligent_tracker_hub/plugin.py`
-  - `plugin_registry/scaffolding/`
-  - `tests/test_create_site.py`
 - **Verification**: pytest tests/test_create_site.py tests/test_plugin_registry.py tests/test_home.py tests/test_cms.py

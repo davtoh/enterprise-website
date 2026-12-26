@@ -15,9 +15,18 @@ if USE_SQLITE:
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
+            'OPTIONS': {
+                'timeout': 20,
+                'init_command': (
+                    'PRAGMA journal_mode=WAL; '
+                    'PRAGMA synchronous=NORMAL;'
+                ),
+            },
         }
     }
 else:
+    _raw_conn_max_age = os.getenv('DB_CONN_MAX_AGE', '60').strip()
+    DB_CONN_MAX_AGE = int(_raw_conn_max_age) if _raw_conn_max_age else 60
     DATABASES = {
         'default': {
             'ENGINE': os.getenv('DB_ENGINE', ''),
@@ -26,6 +35,7 @@ else:
             'PASSWORD': os.getenv('DB_PASSWORD', KEYS.get('DB_PASS', '')),
             'HOST': os.getenv('DB_HOST', ''),
             'PORT': os.getenv('DB_PORT', ''),
+            'CONN_MAX_AGE': DB_CONN_MAX_AGE,
         }
     }
 

@@ -22,10 +22,10 @@
 
 Child Plan: step_1_asgi_runtime_and_security_hardening
 
-- [ ] **intelligent_tracker_hub/api/streaming.py**: Convert MJPEG generators to cancellation-safe async generators with context-managed HTTP streaming (`OBS-009`).
-- [ ] **intelligent_tracker_hub/api/video_streaming.py**: Convert file/edge stream generators to async generators, return `416` on invalid `Range`, cap remote downloads, and remove `AllowAny` on archive view (`OBS-009`).
-- [ ] **intelligent_tracker_hub/api/**: Lock down `CameraViewSet`, `VisitorAccessLogViewSet`, `SecurityEventViewSet`, `SecurityAuditLogViewSet`, and `task_runner/consumers.py` with explicit staff auth while preserving HMAC edge ingest.
-- [ ] **enterprise_website/asgi.py**: Mount `websocket` routing matching `enterprise_website/routing.py`, configure SQLite WAL/timeout and `CONN_MAX_AGE` in `enterprise_website/settings/storage.py`, and route `django.request` ERROR logs to console.
+- [x] **intelligent_tracker_hub/api/streaming.py**: Convert MJPEG generators to cancellation-safe async generators with context-managed HTTP streaming (`OBS-009`).
+- [x] **intelligent_tracker_hub/api/video_streaming.py**: Convert file/edge stream generators to async generators, return `416` on invalid `Range`, cap remote downloads, and remove `AllowAny` on archive view (`OBS-009`).
+- [x] **intelligent_tracker_hub/api/**: Lock down `CameraViewSet`, `VisitorAccessLogViewSet`, `SecurityEventViewSet`, `SecurityAuditLogViewSet`, and `task_runner/consumers.py` with explicit staff auth while preserving HMAC edge ingest.
+- [x] **enterprise_website/asgi.py**: Mount `websocket` routing matching `enterprise_website/routing.py`, configure SQLite WAL/timeout and `CONN_MAX_AGE` in `enterprise_website/settings/storage.py`, and route `django.request` ERROR logs to console.
 
 Verifier: `pytest tests/tracker/ tests/test_task_runner.py tests/test_asgi_runtime_config.py -v`
 

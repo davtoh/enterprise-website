@@ -35,10 +35,10 @@ Verifier: `pytest tests/tracker/test_security_api_permissions.py tests/tracker/t
 
 ## Milestone 3: Unify ASGI WebSocket Entrypoint, SQLite WAL/Timeout, Error Logging & OBS-009 Closure
 
-- [ ] **enterprise_website/asgi.py**: Mount AuthMiddlewareStack(URLRouter(task_runner.routing.websocket_urlpatterns)) under "websocket" in ProtocolTypeRouter to match enterprise_website/routing.py and Dockerfile CMD.
-- [ ] **enterprise_website/settings/storage.py**: Add SQLite busy timeout (20s) + WAL mode connection setup and env-configurable Postgres CONN_MAX_AGE.
-- [ ] **enterprise_website/settings/integrations.py**: Add console handler to django.request ERROR logging so Daphne 500 tracebacks are never silently dropped.
-- [ ] **tests/test_asgi_runtime_config.py**: Add tests verifying enterprise_website.asgi:application handles http + websocket scopes, SQLite timeout/WAL configuration, and django.request console logging.
-- [ ] **CHANGELOG.md**: Record milestone completion via 'python "<config_dir>/skills/system-diagnostics/scripts/diagnose.py" changelog add' and resolve OBS-009 via 'diagnose.py observations resolve --id OBS-009 --resolution "..." --commit <sha>' after full regression verification.
+- [x] **enterprise_website/asgi.py**: Mount AuthMiddlewareStack(URLRouter(task_runner.routing.websocket_urlpatterns)) under "websocket" in ProtocolTypeRouter to match enterprise_website/routing.py and Dockerfile CMD.
+- [x] **enterprise_website/settings/storage.py**: Add SQLite busy timeout (20s) + WAL mode connection setup and env-configurable Postgres CONN_MAX_AGE.
+- [x] **enterprise_website/settings/integrations.py**: Add console handler to django.request ERROR logging so Daphne 500 tracebacks are never silently dropped.
+- [x] **tests/test_asgi_runtime_config.py**: Add tests verifying enterprise_website.asgi:application handles http + websocket scopes, SQLite timeout/WAL configuration, and django.request console logging.
+- [x] **CHANGELOG.md**: Record milestone completion via 'python "<config_dir>/skills/system-diagnostics/scripts/diagnose.py" changelog add' and resolve OBS-009 via 'diagnose.py observations resolve --id OBS-009 --resolution "..." --commit <sha>' after full regression verification.
 
 Verifier: `pytest tests/test_asgi_runtime_config.py tests/tracker/ tests/test_task_runner.py -v`
