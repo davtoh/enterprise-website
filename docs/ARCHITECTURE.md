@@ -1,15 +1,16 @@
 # Enterprise Website — System Architecture, Audit & Evolution Blueprint
 
 > **Purpose:** Authoritative architectural reference, empirical audit, and target evolution blueprint for human developers and future AI agents.
-> **Baseline Verified:** 2026-12-19 | **Stack:** Django 5.2.19 LTS, Wagtail 8.1, `wagtail-localize` 1.14.5, `django-unfold` 0.110.1, DRF 3.18.2 (`drf-spectacular`, `django-filter`, `django-import-export`, `django-htmx`), `django-allauth` 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest` (528 passed).
+> **Baseline Verified:** 2026-12-26 | **Stack:** Django 5.2.19 LTS, Wagtail 8.1, `wagtail-localize` 1.14.5, `django-unfold` 0.110.1, DRF 3.18.2 (`drf-spectacular`, `django-filter`, `django-import-export`, `django-htmx`), `django-allauth` 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest` (528 passed), `audit-brief` (2026-12-26, 10 observations triaged).
 
 ---
 
 ## 1. Current Architecture Snapshot
 
 ### 1.1 Codebase Footprint (`diagnose.py arch-map`)
-- **Files Scanned:** 548 | **Total Lines:** 50,845 | **Django Apps:** 19 internal apps (`enterprise_website/settings/apps.py`) plus standalone CLI package `create_enterprise_site`
+- **Files Scanned:** 594 | **Total Lines:** 58,530 | **Django Apps:** 19 internal apps (`enterprise_website/settings/apps.py`) plus standalone CLI package `create_enterprise_site`
 - **Plan Ledger (`plan_engine.py discover`):**
+  - `.TODO/audit_remediation_master_roadmap.md` & Step 1 (`step_1_asgi_runtime_and_security_hardening`) (active remediation roadmap from 2026-12-26 audit)
   - `.TODO/platform_evolution_master_roadmap.md` & Steps 1–5 (Phases 1–5 landed)
   - `.TODO/create_site_scaffolding_wizard.md` & `.TODO/create_enterprise_site_pip_cli.md`
   - `.TODO/multi_theme_architecture_plan.md` & `.TODO/coordinated_framework_upgrade_plan.md`
@@ -133,6 +134,17 @@ flowchart TD
   - `intelligent_tracker_hub/views.py::get_context_data` (101L)
   - `intelligent_tracker_hub/api/streaming.py::generate_synthetic_mjpeg_stream` (89L)
 - **Unused Imports:** Reported across **49 files** (down from 54; `enterprise_website/urls.py`, `home/views.py`, and `language_management/views.py` cleaned; `intelligent_tracker_hub/views.py` still retains unused imports).
+
+### 2.3 Live Runtime, Security & Multi-Theme Audit (2026-12-26)
+
+Findings from `/frontier-architect audit` (`OBS-001`–`OBS-010`, all triaged in `.diagnostics/`; tracked under `.TODO/audit_remediation_master_roadmap.md`):
+
+- **P0 — ASGI/Daphne Sync-Generator Leak & Unbounded Downloads (`OBS-009`):** Django 5.2 `StreamingHttpResponse.__aiter__()` materializes synchronous generators via `await sync_to_async(list)(self.streaming_content)`. `intelligent_tracker_hub/api/streaming.py` returns **infinite** sync MJPEG generators (plus unclosed `requests.get(..., stream=True)`), and `intelligent_tracker_hub/api/video_streaming.py` returns sync file/proxy generators plus unbounded `_download_remote_video()` behind `AllowAny`. Causes unbounded RAM growth, un-cancellable zombie threads, and Daphne `500` errors.
+- **P0/P1 — Anonymous API & WebSocket Exposure:** `CameraViewSet` (`intelligent_tracker_hub/api/cameras.py`), `VisitorAccessLogViewSet` (`access_control.py`), and `VideoEvidenceArchiveApiView` (`video_streaming.py`) set `AllowAny`; `SecurityEventViewSet` / `SecurityAuditLogViewSet` (`security_events.py`) inherit `DjangoModelPermissionsOrAnonReadOnly` (anonymous read). `task_runner/consumers.py` accepts unauthenticated WebSocket connections.
+- **P1 — ASGI WebSocket, SQLite & Logging Gaps:** `Dockerfile` serves `enterprise_website.asgi:application` where `"websocket"` is commented out (diverging from `enterprise_website/routing.py`). `enterprise_website/settings/storage.py` lacks SQLite `timeout`/WAL mode and Postgres `CONN_MAX_AGE`. `enterprise_website/settings/integrations.py` routes `django.request` `ERROR` only to `mail_admins` (`propagate: False`).
+- **P0–P2 — Multi-Theme UI Regressions (`OBS-001`–`OBS-006`):** Bootstrap 5 (`OBS-001`, `OBS-002`) lacks `align-items-lg-center` on `ul.navbar-nav` and `text-nowrap` on FR labels, while legacy `#header` (`static/css/main.css`) uses `position: fixed; padding-bottom: 20px` over `.navbar-brand-theme`. Tailwind (`OBS-003`, `OBS-006`) uses fixed `h-16` with `md:flex`, missing `gap-*`, `min-w-0`, `flex-shrink-0`, and `whitespace-nowrap`, colliding `"Contact"` with the theme selector. Minimal (`OBS-003`, `OBS-004`, `OBS-005`) lacks `.position-relative`/`.d-inline-flex` (anchoring dropdowns to `<header>`), lacks mobile collapse, and has no `.banner-area` background CSS (rendering `.btn-hero-cta:hover` white-on-`#f8fafc`).
+- **P1 — Video Embeds & Tracker Config UX (`OBS-008`, `OBS-007`):** YouTube Error 153 is caused by triple `Referer` stripping: Django's default `SECURE_REFERRER_POLICY = 'same-origin'` (unset in `settings/security.py`), `nginx/templates/default.conf.template` hardcoding `Referrer-Policy "same-origin"`, and all 3 `video_gallery` embed iframes omitting `referrerpolicy="strict-origin-when-cross-origin"`. `intelligent_tracker_hub` lacks a global `INTELLIGENT_TRACKER_BASE_URL` setting, auto-seeds `cam-north-gate-01` as `mock://`, has a doc/code secret env-var mismatch (`TRACKER_SHARED_SECRET` vs `INTELLIGENT_TRACKER_SECRET_KEY`), and permanently locks tiles to `?mock=1` on `onerror`.
+- **P2 (Cross-Repo) — HUD MPA Persistence (`OBS-010`):** DevTools HUD `Record`/`Perf` state resets on Django full-page navigations. Per the 1-Repo-Per-Plan Placement Rule, remediation is tracked in the `system-diagnostics` / skills repo (this repo re-syncs `_diagnostics_vendor/` afterward).
 
 ---
 
