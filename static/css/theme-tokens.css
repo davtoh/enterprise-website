@@ -134,13 +134,23 @@ a.btn-hero-cta:hover,
 button.btn-hero-cta:hover,
 .btn-hero-cta:focus,
 a.btn-hero-cta:focus,
-button.btn-hero-cta:focus {
-  background: transparent;
+button.btn-hero-cta:focus,
+.btn-hero-cta:focus-visible,
+a.btn-hero-cta:focus-visible,
+button.btn-hero-cta:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
   border-color: #ffffff;
   transform: translateY(-2px);
   box-shadow: 0 6px 25px rgba(255, 255, 255, 0.3);
   text-decoration: none;
+}
+
+.btn-hero-cta:focus-visible,
+a.btn-hero-cta:focus-visible,
+button.btn-hero-cta:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
 }
 
 /* ==========================================================================

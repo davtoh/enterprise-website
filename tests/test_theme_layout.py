@@ -44,7 +44,9 @@ class _HeaderDOMInspector(HTMLParser):
                 self.mobile_drawer_chunks.append(
                     f"<{tag} {' '.join(f'{k}={v}' for k, v in attrs_dict.items())}>"
                 )
-            elif tag == "div" and "lg:hidden" in classes and "x-show" in attrs_dict:
+            elif tag == "div" and "x-show" in attrs_dict and (
+                "lg:hidden" in classes or "mobile-nav-drawer" in classes
+            ):
                 self.mobile_drawer_depth = 1
                 self.mobile_drawer_chunks.append(attrs_dict.get("class", ""))
 
@@ -243,6 +245,92 @@ class TestTailwindHeaderParity:
         dom = _inspect_header(response.content.decode("utf-8"))
 
         drawer_html = " ".join(dom.mobile_drawer_chunks)
+        assert "Gestion des Contacts" in drawer_html
+        assert "/contact/" in drawer_html
+        assert reverse("set_language") in drawer_html
+        assert reverse("user_management:login") in drawer_html
+        assert reverse("user_management:signup") in drawer_html
+
+
+@pytest.mark.django_db
+class TestMinimalHeaderAndHeroParity:
+    """Verify Minimal Semantic dropdown anchoring, mobile drawer, and hero CTA contrast."""
+
+    def test_adapter_tokens_and_minimal_styles_cover_utilities_and_contrast(self):
+        adapter = (REPO_ROOT / "static/css/theme-adapter.css").read_text(encoding="utf-8")
+        tokens = (REPO_ROOT / "static/css/theme-tokens.css").read_text(encoding="utf-8")
+        minimal_css = (
+            REPO_ROOT / "templates/themes/minimal/partials/styles.html"
+        ).read_text(encoding="utf-8")
+
+        for cls in (
+            ".position-relative",
+            ".d-inline-flex",
+            ".text-nowrap",
+            ".flex-shrink-0",
+            ".text-white",
+            ".text-white-50",
+        ):
+            assert cls in adapter
+        assert "height: 64px;" not in minimal_css.replace("min-height: 64px;", "")
+        assert "min-height: 64px;" in minimal_css
+        assert "@media (max-width: 1023.98px)" in minimal_css
+        assert ".minimal-dropdown" in minimal_css
+        assert ".dropdown-panel" in minimal_css
+        assert "background: linear-gradient(135deg, #0f172a" in minimal_css
+        assert ".btn-hero-cta:focus-visible" in tokens
+        assert "rgba(255, 255, 255, 0.16)" in tokens
+        assert "outline: 3px solid #ffffff;" in tokens
+        assert "!important" not in adapter
+        assert "!important" not in tokens
+
+    @pytest.mark.parametrize("lang", ["en", "fr"])
+    @pytest.mark.parametrize("route_name", ["home:index", "home:contact"])
+    def test_minimal_header_no_nested_header_dropdown_wrappers_and_mobile_toggle(
+        self, client, lang, route_name
+    ):
+        with translation.override(lang):
+            response = client.get(f"{reverse(route_name)}?theme=minimal")
+        assert response.status_code == 200
+        dom = _inspect_header(response.content.decode("utf-8"))
+
+        assert dom.max_header_depth == 1
+        assert dom.header_attrs[0].get("id") == "header"
+        assert any(
+            t == "div" and "minimal-header-inner" in a.get("class", "").split()
+            for t, a in dom.elements
+        )
+        toggles = [
+            a for t, a in dom.elements
+            if t == "button" and "mobile-menu-toggle" in a.get("class", "").split()
+        ]
+        assert len(toggles) == 1
+        assert toggles[0].get("aria-label")
+        assert toggles[0].get("aria-controls") == "minimal-mobile-menu"
+        assert any(
+            t == "i" and "fa" in a.get("class", "").split()
+            and "fa-bars" in a.get(":class", "") and "fa-times" in a.get(":class", "")
+            for t, a in dom.elements
+        )
+
+        dropdown_triggers = [
+            a for t, a in dom.elements
+            if t in ("li", "div") and "x-data" in a and "open: false" in a.get("x-data", "")
+        ]
+        assert len(dropdown_triggers) >= 3
+        for attrs in dropdown_triggers:
+            cls = set(attrs.get("class", "").split())
+            assert {"position-relative", "d-inline-flex"}.issubset(cls)
+
+        active_links = [a for t, a in dom.elements if t == "a" and a.get("aria-current") == "page"]
+        assert active_links
+        assert any("text-nowrap" in a.get("class", "").split() for a in active_links)
+
+    def test_minimal_mobile_drawer_includes_dynamic_menu_and_auth(self, client):
+        _seed_sample_main_menu()
+        response = client.get(f"{reverse('home:index')}?theme=minimal")
+        assert response.status_code == 200
+        drawer_html = " ".join(_inspect_header(response.content.decode("utf-8")).mobile_drawer_chunks)
         assert "Gestion des Contacts" in drawer_html
         assert "/contact/" in drawer_html
         assert reverse("set_language") in drawer_html

@@ -271,9 +271,11 @@
      8. Flexbox, Display, Sizing & Spacing Utilities
      ========================================================================== */
   .d-flex             { display: flex; }
+  .d-inline-flex      { display: inline-flex; }
   .d-none             { display: none; }
   .d-block            { display: block; }
   .d-inline-block     { display: inline-block; }
+  .position-relative  { position: relative; }
 
   @media (min-width: 576px) {
     .d-sm-inline-block { display: inline-block; }
@@ -282,6 +284,7 @@
   .flex-column        { flex-direction: column; }
   .flex-wrap          { flex-wrap: wrap; }
   .flex-grow-1        { flex-grow: 1; }
+  .flex-shrink-0      { flex-shrink: 0; }
   .align-items-center { align-items: center; }
   .justify-content-between { justify-content: space-between; }
   .justify-content-center  { justify-content: center; }
@@ -326,6 +329,9 @@
   .fw-medium    { font-weight: 500; }
   .small        { font-size: 0.875rem; }
   .text-muted, .text-body-secondary { color: var(--color-text-muted, #64748b); }
+  .text-white    { color: #ffffff; }
+  .text-white-50 { color: rgba(255, 255, 255, 0.78); }
+  .text-nowrap   { white-space: nowrap; }
   .text-truncate {
     overflow: hidden;
     text-overflow: ellipsis;
