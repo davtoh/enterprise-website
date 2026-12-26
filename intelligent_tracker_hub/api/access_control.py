@@ -6,7 +6,7 @@ import re
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status, viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -283,6 +283,6 @@ class VisitorAccessLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = VisitorAccessLog.objects.select_related("contact", "site").all()
     serializer_class = VisitorAccessLogSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     filterset_fields = ["site", "direction", "verification_method", "access_granted"]
     search_fields = ["camera_id", "recognized_identifier", "contact__first_name", "contact__last_name"]

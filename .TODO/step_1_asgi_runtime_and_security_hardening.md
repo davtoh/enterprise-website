@@ -24,12 +24,12 @@ Verifier: `pytest tests/tracker/test_streaming_async.py -v`
 
 ## Milestone 2: Lock Down Security Hub DRF ViewSets & Task Runner WebSockets
 
-- [ ] **intelligent_tracker_hub/api/cameras.py**: Require authenticated staff permissions on CameraViewSet while preserving HMAC-authenticated edge heartbeat ingest.
-- [ ] **intelligent_tracker_hub/api/access_control.py**: Require authenticated staff permissions on VisitorAccessLogViewSet while preserving HMAC-authenticated edge access ingest.
-- [ ] **intelligent_tracker_hub/api/security_events.py**: Set explicit IsAuthenticated + IsAdminUser permissions on SecurityEventViewSet and SecurityAuditLogViewSet to prevent anonymous read inheritance.
-- [ ] **intelligent_tracker_hub/api/video_streaming.py**: Replace AllowAny on VideoEvidenceArchiveApiView with authenticated staff permissions and verify staff/public visibility enforcement on VideoEvidenceStreamGatewayApiView.
-- [ ] **task_runner/consumers.py**: Reject unauthenticated or non-staff WebSocket connections in connect() before accept().
-- [ ] **tests/tracker/test_security_api_permissions.py**: Verify 403 for anonymous/non-staff and 200 for staff across all Security Hub API ViewSets plus WebSocket auth rejection in task_runner.
+- [x] **intelligent_tracker_hub/api/cameras.py**: Require authenticated staff permissions on CameraViewSet while preserving HMAC-authenticated edge heartbeat ingest.
+- [x] **intelligent_tracker_hub/api/access_control.py**: Require authenticated staff permissions on VisitorAccessLogViewSet while preserving HMAC-authenticated edge access ingest.
+- [x] **intelligent_tracker_hub/api/security_events.py**: Set explicit IsAuthenticated + IsAdminUser permissions on SecurityEventViewSet and SecurityAuditLogViewSet to prevent anonymous read inheritance.
+- [x] **intelligent_tracker_hub/api/video_streaming.py**: Replace AllowAny on VideoEvidenceArchiveApiView with authenticated staff permissions and verify staff/public visibility enforcement on VideoEvidenceStreamGatewayApiView.
+- [x] **task_runner/consumers.py**: Reject unauthenticated or non-staff WebSocket connections in connect() before accept().
+- [x] **tests/tracker/test_security_api_permissions.py**: Verify 403 for anonymous/non-staff and 200 for staff across all Security Hub API ViewSets plus WebSocket auth rejection in task_runner.
 
 Verifier: `pytest tests/tracker/test_security_api_permissions.py tests/tracker/test_security_events.py tests/test_task_runner.py -v`
 

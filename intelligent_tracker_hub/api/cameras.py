@@ -3,7 +3,7 @@ import json
 import logging
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -142,6 +142,6 @@ class CameraViewSet(viewsets.ModelViewSet):
 
     queryset = Camera.objects.select_related("site").all()
     serializer_class = CameraSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     filterset_fields = ["site", "status", "is_active"]
     search_fields = ["camera_id", "name", "stream_url"]

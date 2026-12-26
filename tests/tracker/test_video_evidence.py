@@ -168,8 +168,9 @@ def test_video_evidence_stream_gateway_local_archived(client, db):
     assert _read_stream(resp_range) == b"56789ABCDEF"
 
 
-def test_video_evidence_archive_action(client, db):
+def test_video_evidence_archive_action(client, auth_user, db):
     """Validates on-demand dual-mode cloud archival pulling remote video into Hub storage."""
+    client.force_login(auth_user)
     gallery = VideoGallery.objects.create(name="Archival Gallery", slug="archival-gallery")
     item = VideoItem.objects.create(
         gallery=gallery,
@@ -303,11 +304,12 @@ def test_video_evidence_corruption_auto_fallback_to_reference(client, db):
         mock_resp.close.assert_called_once()
 
 
-def test_video_evidence_forced_repair_from_reference(client, db):
+def test_video_evidence_forced_repair_from_reference(client, auth_user, db):
     """
     Validates that an operator or automated monitor can force repair
     a local archive from the remote reference URL via ?force=true.
     """
+    client.force_login(auth_user)
     gallery = VideoGallery.objects.create(name="Repair Gallery", slug="repair-gallery")
     item = VideoItem.objects.create(
         gallery=gallery,

@@ -168,8 +168,12 @@ class TestTrackedTaskAndCelery:
 class TestTaskProgressConsumer:
     """Tests for Django Channels TaskProgressConsumer WebSocket communication."""
 
-    def test_websocket_connect_and_receive_snapshot(self):
+    def test_websocket_connect_and_receive_snapshot(self, client, staff_user):
         import asyncio
+
+        client.force_login(staff_user)
+        session_key = client.cookies["sessionid"].value
+        headers = [(b"cookie", f"sessionid={session_key}".encode("ascii"))]
 
         job = TaskJob.objects.create(
             task_id="ws-task-uuid-999",
@@ -180,7 +184,11 @@ class TestTaskProgressConsumer:
         )
 
         async def _test():
-            communicator = WebsocketCommunicator(application, "ws/tasks/ws-task-uuid-999/")
+            communicator = WebsocketCommunicator(
+                application,
+                "ws/tasks/ws-task-uuid-999/",
+                headers=headers,
+            )
             connected, _ = await communicator.connect()
             assert connected is True
 

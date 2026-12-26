@@ -10,7 +10,8 @@ from plugin_registry import registry
 
 
 @pytest.mark.django_db
-def test_security_catalog_and_stats_api(client, test_location):
+def test_security_catalog_and_stats_api(client, auth_user, test_location):
+    client.force_login(auth_user)
     e1 = SecurityEvent.objects.create(
         event_type=SecurityEventType.INTRUSION,
         site=test_location,

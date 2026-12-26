@@ -11,7 +11,7 @@ from django.core.files.base import ContentFile
 from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -217,6 +217,20 @@ def _download_remote_video(remote_url: str, max_bytes: int | None = None) -> tup
     return bytes(buffer), None
 
 
+def _is_public_video_item(video_item) -> bool:
+    """Return True only for active, public, non-staff videos not linked to security evidence."""
+    gallery = video_item.gallery
+    return (
+        video_item.is_active
+        and video_item.is_public
+        and not video_item.requires_staff
+        and gallery.is_active
+        and gallery.is_public
+        and not gallery.requires_staff
+        and not video_item.security_events.exists()
+    )
+
+
 class VideoEvidenceStreamGatewayApiView(APIView):
     """
     On-Demand Streaming Reverse Proxy Gateway with Self-Healing Fallback.
@@ -229,7 +243,14 @@ class VideoEvidenceStreamGatewayApiView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, video_id, *args, **kwargs):
-        video_item = get_object_or_404(VideoItem, pk=video_id)
+        video_item = get_object_or_404(VideoItem.objects.select_related("gallery"), pk=video_id)
+        user = getattr(request, "user", None)
+        is_staff = bool(user and user.is_authenticated and user.is_staff)
+        if not is_staff and not _is_public_video_item(video_item):
+            return Response(
+                {"error": "Forbidden", "detail": "Staff authentication required to access this video stream."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         local_healthy, file_path, file_size = _check_local_archive(video_item)
         if local_healthy and file_path:
             return _stream_local_file(request, file_path, file_size)
@@ -273,7 +294,7 @@ class VideoEvidenceArchiveApiView(APIView):
     Supports atomic staging, container validation, SHA-256 verification, and ?force=true repair from reference.
     """
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def post(self, request, video_id, *args, **kwargs):
         video_item = get_object_or_404(VideoItem, pk=video_id)
