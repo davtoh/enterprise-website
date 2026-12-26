@@ -119,6 +119,13 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # Intelligent Tracker Edge AI Microservice Integration
+# Leave INTELLIGENT_TRACKER_BASE_URL empty to keep demo/per-camera URLs only.
+INTELLIGENT_TRACKER_BASE_URL = os.getenv(
+    "INTELLIGENT_TRACKER_BASE_URL",
+    "",
+).strip().rstrip("/")
+# Always set INTELLIGENT_TRACKER_SECRET_KEY via environment or keys.json in production.
+# intelligent_tracker_hub.security.get_tracker_secret_key() fails closed to "" if unset.
 INTELLIGENT_TRACKER_SECRET_KEY = os.getenv(
     "INTELLIGENT_TRACKER_SECRET_KEY",
     KEYS.get("INTELLIGENT_TRACKER_SECRET_KEY", "tracker-secret-key-change-in-production-hmac-sha256"),

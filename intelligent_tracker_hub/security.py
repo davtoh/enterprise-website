@@ -22,12 +22,8 @@ def get_timestamp_tolerance_seconds() -> int:
 
 
 def get_tracker_secret_key() -> str:
-    """Retrieve the configured HMAC secret key for Intelligent Tracker edge nodes."""
-    return getattr(
-        settings,
-        "INTELLIGENT_TRACKER_SECRET_KEY",
-        "default-dev-tracker-secret-key-change-in-prod",
-    )
+    """Retrieve the configured HMAC secret key; fail closed to empty string when unset."""
+    return (getattr(settings, "INTELLIGENT_TRACKER_SECRET_KEY", "") or "").strip()
 
 
 def calculate_hmac_signature(payload_bytes: bytes, secret: str = None) -> str:

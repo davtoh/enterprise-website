@@ -40,12 +40,12 @@ Verifier: `pytest tests/test_video_gallery.py tests/test_video_gallery_views.py 
 
 *Deferred to Next Turn / Milestone*
 
-- [ ] **enterprise_website/settings/integrations.py**: Add `INTELLIGENT_TRACKER_BASE_URL = os.getenv("INTELLIGENT_TRACKER_BASE_URL", "").strip().rstrip("/")` (empty default, zero hardcoded host/port) and align `INTELLIGENT_TRACKER_SECRET_KEY` fallback/comment contract.
-- [ ] **intelligent_tracker_hub/security.py**: Align `get_tracker_secret_key()` fallback handling with `settings/integrations.py` and keep `intelligent_tracker_hub/plugin.py` `settings_defaults` consistent (no mismatched literal fallback strings).
-- [ ] **intelligent_tracker_hub/api/_telemetry.py**: Add `get_tracker_base_url()`, `resolve_camera_stream_url(camera)`, and `build_tracker_status_summary(cameras)` helpers (per-camera `stream_url` overrides global base URL; preserve SSRF link-local/metadata blocking).
-- [ ] **intelligent_tracker_hub/api/streaming.py**: Wire `resolve_camera_stream_url(camera)` into `LiveStreamProxyApiView.get` and `LiveTelemetryStreamApiView.get` (preserving explicit `?mock=1` query behavior for tests/previews) and keep `X-Stream-Source` accurate.
-- [ ] **intelligent_tracker_hub/views.py**: Stop defaulting new cameras to silent `mock://` when `INTELLIGENT_TRACKER_BASE_URL` is configured, and pass tracker base URL/connection status context (via `_telemetry.py` helpers) into `SecurityDashboardView.get_context_data`.
-- [ ] **tests/tracker/test_tracker_config_and_ux.py**: Add tests for `INTELLIGENT_TRACKER_BASE_URL` unset vs set, per-camera override precedence, SSRF metadata blocking, `?mock=1` API compatibility, unreachable fallback reporting, and aligned secret env defaults.
+- [x] **enterprise_website/settings/integrations.py**: Add `INTELLIGENT_TRACKER_BASE_URL = os.getenv("INTELLIGENT_TRACKER_BASE_URL", "").strip().rstrip("/")` (empty default, zero hardcoded host/port) and align `INTELLIGENT_TRACKER_SECRET_KEY` fallback/comment contract.
+- [x] **intelligent_tracker_hub/security.py**: Align `get_tracker_secret_key()` fallback handling with `settings/integrations.py` and keep `intelligent_tracker_hub/plugin.py` `settings_defaults` consistent (no mismatched literal fallback strings).
+- [x] **intelligent_tracker_hub/api/_telemetry.py**: Add `get_tracker_base_url()`, `resolve_camera_stream_url(camera)`, and `build_tracker_status_summary(cameras)` helpers (per-camera `stream_url` overrides global base URL; preserve SSRF link-local/metadata blocking).
+- [x] **intelligent_tracker_hub/api/streaming.py**: Wire `resolve_camera_stream_url(camera)` into `LiveStreamProxyApiView.get` and `LiveTelemetryStreamApiView.get` (preserving explicit `?mock=1` query behavior for tests/previews) and keep `X-Stream-Source` accurate.
+- [x] **intelligent_tracker_hub/views.py**: Stop defaulting new cameras to silent `mock://` when `INTELLIGENT_TRACKER_BASE_URL` is configured, and pass tracker base URL/connection status context (via `_telemetry.py` helpers) into `SecurityDashboardView.get_context_data`.
+- [x] **tests/tracker/test_tracker_config_and_ux.py**: Add tests for `INTELLIGENT_TRACKER_BASE_URL` unset vs set, per-camera override precedence, SSRF metadata blocking, `?mock=1` API compatibility, unreachable fallback reporting, and aligned secret env defaults.
 
 Verifier: `pytest tests/tracker/ -v`
 

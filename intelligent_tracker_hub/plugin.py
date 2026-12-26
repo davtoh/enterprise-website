@@ -37,5 +37,6 @@ class IntelligentTrackerPlugin(AppPlugin):
     ]
 
     settings_defaults = {
-        "INTELLIGENT_TRACKER_SECRET_KEY": "default-dev-tracker-secret-key-change-in-prod",
+        "INTELLIGENT_TRACKER_BASE_URL": "",
+        "INTELLIGENT_TRACKER_SECRET_KEY": "",
     }

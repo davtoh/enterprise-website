@@ -20,6 +20,7 @@ from ._telemetry import (
     build_synthetic_telemetry,
     is_remote_edge_url,
     normalize_edge_telemetry,
+    resolve_camera_stream_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -170,9 +171,9 @@ async def stream_mjpeg_gateway(
         yield chunk
 
 
-def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
+def _fetch_edge_camera_telemetry(camera: Camera | None, now, stream_url: str | None = None) -> dict | None:
     """Poll upstream edge GET /api/cameras/<camera_id>/telemetry; return None on failure."""
-    telemetry_url = build_edge_telemetry_url(camera)
+    telemetry_url = build_edge_telemetry_url(camera, stream_url=stream_url)
     if not telemetry_url:
         return None
     try:
@@ -189,6 +190,17 @@ def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
         return None
 
 
+def _determine_fallback_reason(camera: Camera | None, mock_requested: bool, stream_url: str) -> str:
+    """Classify why telemetry fell back to synthetic output for HUD reporting."""
+    if mock_requested:
+        return "mock-param"
+    if camera and (camera.stream_url or "").strip() and not stream_url:
+        return "blocked-url"
+    if not is_remote_edge_url(stream_url):
+        return "unconfigured"
+    return "edge-unreachable"
+
+
 class LiveStreamProxyApiView(APIView):
     """Live Stream Reverse Proxy Gateway for multipart MJPEG streams with synthetic fallback."""
 
@@ -198,7 +210,7 @@ class LiveStreamProxyApiView(APIView):
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         camera_name = camera.name if camera else camera_id
-        stream_url = camera.stream_url if (camera and not request.GET.get("mock")) else ""
+        stream_url = "" if request.GET.get("mock") else resolve_camera_stream_url(camera)
         fps = camera.fps if camera else 15
 
         max_frames = 1 if request.GET.get("single_frame") == "1" else None
@@ -232,7 +244,19 @@ class LiveTelemetryStreamApiView(APIView):
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         now = timezone.now()
-        data = None if request.GET.get("mock") else _fetch_edge_camera_telemetry(camera, now)
+        mock_requested = bool(request.GET.get("mock"))
+        stream_url = "" if mock_requested else resolve_camera_stream_url(camera)
+        data = (
+            _fetch_edge_camera_telemetry(camera, now, stream_url=stream_url)
+            if is_remote_edge_url(stream_url)
+            else None
+        )
+        fallback_reason = None
         if data is None:
-            data = build_synthetic_telemetry(camera, camera_id, now)
-        return Response(data, status=status.HTTP_200_OK)
+            fallback_reason = _determine_fallback_reason(camera, mock_requested, stream_url)
+            data = build_synthetic_telemetry(camera, camera_id, now, fallback_reason=fallback_reason)
+        response = Response(data, status=status.HTTP_200_OK)
+        response["X-Stream-Source"] = data.get("source", "synthetic-mock")
+        if fallback_reason:
+            response["X-Stream-Fallback"] = fallback_reason
+        return response

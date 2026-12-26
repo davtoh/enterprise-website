@@ -2,7 +2,9 @@
 
 import ipaddress
 import math
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
+
+from django.conf import settings
 
 from ..models import Camera, SecurityEvent
 
@@ -15,7 +17,7 @@ def is_remote_edge_url(stream_url: str) -> bool:
     if not stream_url or stream_url.startswith(_MOCK_SCHEMES):
         return False
     parsed = urlsplit(stream_url)
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
     if parsed.scheme not in ("http", "https") or not host or host in _BLOCKED_METADATA_HOSTS:
         return False
     try:
@@ -26,12 +28,65 @@ def is_remote_edge_url(stream_url: str) -> bool:
     return True
 
 
-def build_edge_telemetry_url(camera: Camera | None) -> str:
-    """Derive the companion edge REST telemetry URL from Camera.stream_url."""
-    if not camera or not is_remote_edge_url(camera.stream_url):
+def get_tracker_base_url() -> str:
+    """Return normalized, SSRF-safe global INTELLIGENT_TRACKER_BASE_URL or empty string."""
+    raw = (getattr(settings, "INTELLIGENT_TRACKER_BASE_URL", "") or "").strip().rstrip("/")
+    return raw if is_remote_edge_url(raw) else ""
+
+
+def resolve_camera_stream_url(camera: Camera | None) -> str:
+    """Resolve effective stream URL: per-camera override wins over global base URL."""
+    if not camera:
         return ""
-    parsed = urlsplit(camera.stream_url)
-    return urlunsplit((parsed.scheme, parsed.netloc, f"/api/cameras/{camera.camera_id}/telemetry", "", ""))
+    cam_url = (camera.stream_url or "").strip()
+    if cam_url:
+        if cam_url.startswith(_MOCK_SCHEMES):
+            return cam_url
+        return cam_url if is_remote_edge_url(cam_url) else ""
+    base_url = get_tracker_base_url()
+    camera_id = (camera.camera_id or "").strip()
+    if base_url and camera_id:
+        return f"{base_url}/live/{quote(camera_id, safe='-_.')}/"
+    return ""
+
+
+def build_tracker_status_summary(cameras) -> dict:
+    """Summarize global base URL configuration and per-camera connection modes."""
+    raw_base = (getattr(settings, "INTELLIGENT_TRACKER_BASE_URL", "") or "").strip().rstrip("/")
+    base_url = raw_base if is_remote_edge_url(raw_base) else ""
+    remote_count = 0
+    mock_count = 0
+    for cam in cameras:
+        if is_remote_edge_url(resolve_camera_stream_url(cam)):
+            remote_count += 1
+        else:
+            mock_count += 1
+    if remote_count > 0 and mock_count == 0:
+        mode = "live"
+    elif remote_count > 0:
+        mode = "mixed"
+    else:
+        mode = "simulated"
+    return {
+        "base_url": base_url,
+        "base_url_configured": bool(base_url),
+        "base_url_invalid": bool(raw_base) and not base_url,
+        "remote_camera_count": remote_count,
+        "mock_camera_count": mock_count,
+        "mode": mode,
+    }
+
+
+def build_edge_telemetry_url(camera: Camera | None, stream_url: str | None = None) -> str:
+    """Derive the companion edge REST telemetry URL from resolved or Camera.stream_url."""
+    if not camera:
+        return ""
+    effective_url = resolve_camera_stream_url(camera) if stream_url is None else stream_url
+    if not is_remote_edge_url(effective_url):
+        return ""
+    parsed = urlsplit(effective_url)
+    safe_id = quote(camera.camera_id, safe="-_.")
+    return urlunsplit((parsed.scheme, parsed.netloc, f"/api/cameras/{safe_id}/telemetry", "", ""))
 
 
 def normalize_edge_track(raw: dict) -> dict:
@@ -75,6 +130,7 @@ def normalize_edge_telemetry(payload: dict, camera: Camera, now) -> dict:
         "tripwires": payload.get("tripwires", []),
         "recent_alerts": payload.get("recent_alerts", []),
         "source": "edge-proxy",
+        "edge_reachable": True,
     }
 
 
@@ -137,12 +193,18 @@ def _build_recent_alert(event: SecurityEvent) -> dict:
     }
 
 
-def build_synthetic_telemetry(camera: Camera | None, camera_id: str, now) -> dict:
+def build_synthetic_telemetry(
+    camera: Camera | None,
+    camera_id: str,
+    now,
+    *,
+    fallback_reason: str | None = None,
+) -> dict:
     """Construct fallback synthetic telemetry matching the Hub & edge REST schema."""
     event = SecurityEvent.objects.filter(camera_id=camera_id, is_resolved=False).order_by("-timestamp").first()
     active_tracks = [_build_staff_track(now)] + ([_build_alert_track(event)] if event else [])
     zone_name = event.zone_name if event else "Main Perimeter"
-    return {
+    payload = {
         "camera_id": camera_id,
         "camera_name": camera.name if camera else camera_id,
         "site_id": camera.site_id if camera else None,
@@ -157,4 +219,8 @@ def build_synthetic_telemetry(camera: Camera | None, camera_id: str, now) -> dic
         "tripwires": [],
         "recent_alerts": [_build_recent_alert(event)] if event else [],
         "source": "synthetic-mock",
+        "edge_reachable": False,
     }
+    if fallback_reason:
+        payload["fallback_reason"] = fallback_reason
+    return payload
