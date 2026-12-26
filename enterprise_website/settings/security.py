@@ -40,6 +40,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Security & Production Hardening
 X_FRAME_OPTIONS = os.getenv("X_FRAME_OPTIONS", "DENY")
 SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "strict-origin-when-cross-origin")
 
 # CSRF Trusted Origins (Required for Django 4.0+ when running behind reverse proxies or on non-standard ports)
 # https://docs.djangoproject.com/en/5.0/ref/settings/#csrf-trusted-origins

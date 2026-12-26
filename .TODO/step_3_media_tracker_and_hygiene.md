@@ -27,12 +27,12 @@
 
 ## Milestone 1: YouTube Embeds & Triple `Referrer-Policy` Fix (`OBS-008`)
 
-- [ ] **enterprise_website/settings/security.py**: Configure `SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "strict-origin-when-cross-origin")` alongside `X_FRAME_OPTIONS` and `SECURE_CONTENT_TYPE_NOSNIFF`.
-- [ ] **nginx/templates/default.conf.template**: Update `add_header Referrer-Policy` from `"same-origin"` to `"strict-origin-when-cross-origin"`.
-- [ ] **video_gallery/templates/video_gallery/partials/player_modal.html**: Add `referrerpolicy="strict-origin-when-cross-origin"` to `iframe#modalIframePlayer`.
-- [ ] **video_gallery/templates/video_gallery/partials/player_modal_content.html**: Add `referrerpolicy="strict-origin-when-cross-origin"` to the embed `<iframe>`.
-- [ ] **video_gallery/admin.py**: Add `referrerpolicy="strict-origin-when-cross-origin"` to the `<iframe>` in `VideoItemAdmin.embed_player_preview`.
-- [ ] **tests/test_video_gallery_views.py**: Add assertions for `SECURE_REFERRER_POLICY`, HTTP `Referrer-Policy` response header on `/media/`, Nginx template directive, and `referrerpolicy` on all 3 rendered iframes.
+- [x] **enterprise_website/settings/security.py**: Configure `SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "strict-origin-when-cross-origin")` alongside `X_FRAME_OPTIONS` and `SECURE_CONTENT_TYPE_NOSNIFF`.
+- [x] **nginx/templates/default.conf.template**: Update `add_header Referrer-Policy` from `"same-origin"` to `"strict-origin-when-cross-origin"`.
+- [x] **video_gallery/templates/video_gallery/partials/player_modal.html**: Add `referrerpolicy="strict-origin-when-cross-origin"` to `iframe#modalIframePlayer`.
+- [x] **video_gallery/templates/video_gallery/partials/player_modal_content.html**: Add `referrerpolicy="strict-origin-when-cross-origin"` to the embed `<iframe>`.
+- [x] **video_gallery/admin.py**: Add `referrerpolicy="strict-origin-when-cross-origin"` to the `<iframe>` in `VideoItemAdmin.embed_player_preview`.
+- [x] **tests/test_video_gallery_views.py**: Add assertions for `SECURE_REFERRER_POLICY`, HTTP `Referrer-Policy` response header on `/media/`, Nginx template directive, and `referrerpolicy` on all 3 rendered iframes.
 
 Verifier: `pytest tests/test_video_gallery.py tests/test_video_gallery_views.py -v`
 

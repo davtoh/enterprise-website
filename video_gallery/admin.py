@@ -139,6 +139,7 @@ class VideoItemAdmin(admin.ModelAdmin):
             return format_html(
                 '<div style="max-width: 480px; aspect-ratio: 16/9;">'
                 '<iframe src="{}" frameborder="0" allowfullscreen '
+                'referrerpolicy="strict-origin-when-cross-origin" '
                 'style="width: 100%; height: 100%; border-radius: 6px;" '
                 'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>'
                 '</div>',
