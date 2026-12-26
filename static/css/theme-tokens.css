@@ -210,6 +210,25 @@ button.btn-hero-cta:focus-visible {
   background-color: rgba(255, 125, 89, 0.08);
 }
 
+/* Keep full single-line desktop nav comfortable at 1200px–1399px across EN & FR */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  #header.site-header .container {
+    max-width: 100%;
+    padding-inline: 1rem;
+  }
+
+  .navbar.navbar-brand-theme .nav-link,
+  .navbar-brand-theme .nav-link {
+    font-size: 0.85rem;
+    padding: 0.4rem 0.45rem;
+  }
+
+  .navbar-brand-theme .btn-sm {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+  }
+}
+
 .navbar.navbar-brand-theme .nav-item.active .nav-link,
 .navbar.navbar-brand-theme .nav-link.active,
 .navbar.navbar-brand-theme .nav-link[aria-current="page"],

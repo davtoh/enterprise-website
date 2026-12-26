@@ -45,7 +45,7 @@ class _HeaderDOMInspector(HTMLParser):
                     f"<{tag} {' '.join(f'{k}={v}' for k, v in attrs_dict.items())}>"
                 )
             elif tag == "div" and "x-show" in attrs_dict and (
-                "lg:hidden" in classes or "mobile-nav-drawer" in classes
+                "xl:hidden" in classes or "lg:hidden" in classes or "mobile-nav-drawer" in classes
             ):
                 self.mobile_drawer_depth = 1
                 self.mobile_drawer_chunks.append(attrs_dict.get("class", ""))
@@ -195,7 +195,8 @@ class TestTailwindHeaderParity:
         row_classes = set(flex_rows[0].get("class", "").split())
         assert "min-h-16" in row_classes
         assert "h-16" not in row_classes
-        assert "gap-3" in row_classes
+        assert "gap-2" in row_classes
+        assert "2xl:gap-4" in row_classes
 
     @pytest.mark.parametrize("lang", ["en", "fr"])
     @pytest.mark.parametrize("route_name", ["home:index", "home:contact"])
@@ -210,12 +211,12 @@ class TestTailwindHeaderParity:
         desktop_navs = [a for t, a in dom.elements if t == "nav"]
         assert len(desktop_navs) == 1
         nav_classes = set(desktop_navs[0].get("class", "").split())
-        assert {"lg:flex", "min-w-0"}.issubset(nav_classes)
+        assert {"xl:flex", "min-w-0"}.issubset(nav_classes)
         assert "md:flex" not in nav_classes
 
         right_controls = [
             a for t, a in dom.elements
-            if t == "div" and {"hidden", "lg:flex", "flex-shrink-0"}.issubset(a.get("class", "").split())
+            if t == "div" and {"hidden", "xl:flex", "flex-shrink-0"}.issubset(a.get("class", "").split())
         ]
         assert right_controls
 
@@ -236,7 +237,7 @@ class TestTailwindHeaderParity:
         assert all("whitespace-nowrap" in a.get("class", "").split() for a in active_links)
 
         assert not any("md:hidden" in a.get("class", "").split() for _, a in dom.elements)
-        assert any("lg:hidden" in a.get("class", "").split() for _, a in dom.elements)
+        assert any("xl:hidden" in a.get("class", "").split() for _, a in dom.elements)
 
     def test_tailwind_mobile_drawer_includes_children_and_auth(self, client):
         _seed_sample_main_menu()
@@ -274,7 +275,7 @@ class TestMinimalHeaderAndHeroParity:
             assert cls in adapter
         assert "height: 64px;" not in minimal_css.replace("min-height: 64px;", "")
         assert "min-height: 64px;" in minimal_css
-        assert "@media (max-width: 1023.98px)" in minimal_css
+        assert "@media (max-width: 1279.98px)" in minimal_css
         assert ".minimal-dropdown" in minimal_css
         assert ".dropdown-panel" in minimal_css
         assert "background: linear-gradient(135deg, #0f172a" in minimal_css

@@ -1,5 +1,18 @@
 # Changelog
 
+## [2026-12-26] fix: Remediate multi-theme header, dropdown, mobile collapse, and hero CTA parity (OBS-001-OBS-006)
+- **Type**: fix
+- **Summary**: Unified Bootstrap 5 header styling in @layer components with navbar-expand-xl, raised Tailwind and Minimal desktop breakpoints to 1280px with compact sizing and wordmark hiding below 1400px, fixed Minimal d-flex layer override and Alpine mobile drawer display, added .img-fluid to theme-adapter.css, anchored Minimal dropdowns left with dark hero banner and high-contrast CTA hover, and resolved OBS-001 through OBS-006.
+- **Files** (7):
+  - `static/css/theme-adapter.css`
+  - `static/css/theme-tokens.css`
+  - `templates/themes/bootstrap5/partials/header.html`
+  - `templates/themes/minimal/partials/header.html`
+  - `templates/themes/minimal/partials/styles.html`
+  - `templates/themes/tailwind/partials/header.html`
+  - `tests/test_theme_layout.py`
+- **Verification**: pytest tests/test_theme_management.py tests/test_theme_layout.py -v (44 passed); headless CDP matrix 36/36 OK
+
 ## [2026-12-26] feat: Unified ASGI WebSocket entrypoint, SQLite WAL/timeout, request error logging & OBS-009 closure
 - **Type**: feat
 - **Summary**: Mounted AuthMiddlewareStack(URLRouter(task_runner.routing.websocket_urlpatterns)) under websocket in enterprise_website/asgi.py to match routing.py and Dockerfile CMD; configured SQLite timeout=20 with WAL/NORMAL pragmas and env-configurable DB_CONN_MAX_AGE (default 60) for non-SQLite databases; added console handler to django.request ERROR logging; added tests/test_asgi_runtime_config.py; resolved OBS-009.
@@ -126,17 +139,3 @@
   - `plugin_registry/management/`
   - `tests/test_create_site_command.py`
 - **Verification**: pytest tests/test_create_site.py tests/test_create_site_command.py
-
-## [2026-11-19] feat: Milestone 17.2: Project Scaffolding Generator Engine
-- **Type**: feat
-- **Summary**: Added split-settings, URLconf, env, requirements, and Docker renderers plus ProjectGenerator and optional task_runner/polls guards.
-- **Files** (8):
-  - `crm/tasks.py`
-  - `custom_tags/templatetags/present.py`
-  - `erp/tasks.py`
-  - `plugin_registry/scaffolding/__init__.py`
-  - `tests/test_create_site.py`
-  - `plugin_registry/scaffolding/generator.py`
-  - `plugin_registry/scaffolding/renderers.py`
-  - `plugin_registry/scaffolding/settings_renderers.py`
-- **Verification**: pytest tests/test_create_site.py tests/test_plugin_registry.py tests/test_home.py tests/test_cms.py

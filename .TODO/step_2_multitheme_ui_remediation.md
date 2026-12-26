@@ -53,9 +53,9 @@ Verifier: `pytest tests/test_theme_management.py tests/test_theme_layout.py -v`
 
 *Deferred to Next Turn / Milestone*
 
-- [ ] **tests/test_theme_layout.py**: Execute a real-browser headless CDP verification (`diagnose.py ui --headless` against an ephemeral local Django server across `bootstrap5`, `tailwind`, and `minimal` in EN and FR at `768x900`, `1024x900`, and `1280x900` on `/` and `/contact/`) confirming zero horizontal overflow, single-line aligned headers, zero nav/theme-selector collision, trigger-anchored Minimal dropdowns, and high-contrast Minimal `.btn-hero-cta:hover`, then tear down the ephemeral server cleanly.
-- [ ] **.diagnostics/observations.jsonl**: Resolve `OBS-001`, `OBS-002`, `OBS-003`, `OBS-004`, `OBS-005`, and `OBS-006` via `diagnose.py observations resolve` with root-cause summary and commit SHA, then verify via `diagnose.py observations list` that none of `OBS-001`–`OBS-006` remain open.
-- [ ] **CHANGELOG.md**: Record Step 2 completion via `diagnose.py changelog add --plan step_2_multitheme_ui_remediation --no-commit-hint`.
-- [ ] **tests/test_theme_management.py**: Run full theme test suite, modularity audit across all modified files (`< 350L`, zero `!important`), and repository hygiene scan (`diagnose.py scan --path .`) before closing Step 2 and syncing `audit_remediation_master_roadmap`.
+- [x] **tests/test_theme_layout.py**: Execute a real-browser headless CDP verification (`diagnose.py ui --headless` against an ephemeral local Django server across `bootstrap5`, `tailwind`, and `minimal` in EN and FR at `768x900`, `1024x900`, and `1280x900` on `/` and `/contact/`) confirming zero horizontal overflow, single-line aligned headers, zero nav/theme-selector collision, trigger-anchored Minimal dropdowns, and high-contrast Minimal `.btn-hero-cta:hover`, then tear down the ephemeral server cleanly.
+- [x] **.diagnostics/observations.jsonl**: Resolve `OBS-001`, `OBS-002`, `OBS-003`, `OBS-004`, `OBS-005`, and `OBS-006` via `diagnose.py observations resolve` with root-cause summary and commit SHA, then verify via `diagnose.py observations list` that none of `OBS-001`–`OBS-006` remain open.
+- [x] **CHANGELOG.md**: Record Step 2 completion via `diagnose.py changelog add --plan step_2_multitheme_ui_remediation --no-commit-hint`.
+- [x] **tests/test_theme_management.py**: Run full theme test suite, modularity audit across all modified files (`< 350L`, zero `!important`), and repository hygiene scan (`diagnose.py scan --path .`) before closing Step 2 and syncing `audit_remediation_master_roadmap`.
 
 Verifier: `pytest tests/test_theme_management.py tests/test_theme_layout.py -v`
