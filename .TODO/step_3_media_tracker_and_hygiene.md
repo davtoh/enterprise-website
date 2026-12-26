@@ -53,11 +53,11 @@ Verifier: `pytest tests/tracker/ -v`
 
 *Deferred to Next Turn / Milestone*
 
-- [ ] **intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/**: Update `_matrix_toolbar.html`, `_video_matrix.html`, `_camera_modal.html`, and `_telemetry_scripts.html` to render dynamic `LIVE`/`SIM`/`DEGRADED` status banner with retry button (removing permanent `onerror` `?mock=1` lock-in) and i18n-wrapped labels (`{% trans %}`).
-- [ ] **documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md**: Replace stale `TRACKER_SHARED_SECRET` references with `INTELLIGENT_TRACKER_SECRET_KEY`, document optional `INTELLIGENT_TRACKER_BASE_URL`, and update `.env.example` plus `docker-compose.yml` env forwarding (empty defaults only).
-- [ ] **language_management/models.py**: Remove dead `LayoutLanguages` / `LayoutLanguagesForm` (verified unused outside `0001_initial.py`) and add `language_management/migrations/0002_delete_layoutlanguages.py`.
-- [ ] **Real-browser verification**: Inspect `$APP_URL/media/` (iframe `referrerpolicy` + `Referrer-Policy` header) and `$APP_URL/security/#cameras` (`SIM`/`LIVE` banner & retry control without `?mock=1` lock-in); report `UNVERIFIED` for live external YouTube playback or unreachable tracker node if unavailable.
-- [ ] **Observations closure**: Close `OBS-007` and `OBS-008` via `diagnose.py observations resolve --path .` and confirm only out-of-repo `OBS-010` remains open via `diagnose.py observations list --path .`.
-- [ ] **CHANGELOG.md**: Record master/step completion via `diagnose.py changelog add` after running full regression checks (`test_video_gallery*`, `tests/tracker/`, `test_asgi_runtime_config.py`, `test_theme_management.py`, `makemigrations --check --dry-run`).
+- [x] **intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/**: Update `_matrix_toolbar.html`, `_video_matrix.html`, `_camera_modal.html`, and `_telemetry_scripts.html` to render dynamic `LIVE`/`SIM`/`DEGRADED` status banner with retry button (removing permanent `onerror` `?mock=1` lock-in) and i18n-wrapped labels (`{% trans %}`).
+- [x] **documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md**: Replace stale `TRACKER_SHARED_SECRET` references with `INTELLIGENT_TRACKER_SECRET_KEY`, document optional `INTELLIGENT_TRACKER_BASE_URL`, and update `.env.example` plus `docker-compose.yml` env forwarding (empty defaults only).
+- [x] **language_management/models.py**: Remove dead `LayoutLanguages` / `LayoutLanguagesForm` (verified unused outside `0001_initial.py`) and add `language_management/migrations/0002_delete_layoutlanguages.py`.
+- [x] **Real-browser verification**: Inspect `$APP_URL/media/` (iframe `referrerpolicy` + `Referrer-Policy` header) and `$APP_URL/security/#cameras` (`SIM`/`LIVE` banner & retry control without `?mock=1` lock-in); report `UNVERIFIED` for live external YouTube playback or unreachable tracker node if unavailable.
+- [x] **Observations closure**: Close `OBS-007` and `OBS-008` via `diagnose.py observations resolve --path .` and confirm only out-of-repo `OBS-010` remains open via `diagnose.py observations list --path .`.
+- [x] **CHANGELOG.md**: Record master/step completion via `diagnose.py changelog add` after running full regression checks (`test_video_gallery*`, `tests/tracker/`, `test_asgi_runtime_config.py`, `test_theme_management.py`, `makemigrations --check --dry-run`).
 
 Verifier: `pytest tests/test_video_gallery.py tests/test_video_gallery_views.py tests/tracker/ tests/test_asgi_runtime_config.py tests/test_theme_management.py -v`

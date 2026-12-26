@@ -42,11 +42,15 @@ flowchart TD
 #### A. Shared Cryptographic Secret (HMAC-SHA256)
 All edge-to-hub communications that alter security state (`POST /api/v1/security/events/`, `POST /api/v1/security/access/`, and `GET /api/v1/security/whitelist/`) are authenticated using **HMAC-SHA256** signatures via the `X-Tracker-Signature` HTTP header.
 
-Configure the shared secret in the Hub's `.env` configuration:
+Configure the shared secret and optional global edge node base URL in the Hub's `.env` configuration:
 ```env
-# Shared secret for Edge AI Vision Node verification
-TRACKER_SHARED_SECRET="replace-with-a-cryptographically-secure-random-token"
+# Optional global base URL for Edge AI Vision Node (leave empty for simulated/per-camera URLs)
+INTELLIGENT_TRACKER_BASE_URL=
+# Shared secret for Edge AI Vision Node verification (fails closed to "" if unset)
+INTELLIGENT_TRACKER_SECRET_KEY="replace-with-a-cryptographically-secure-random-token"
 ```
+
+When `INTELLIGENT_TRACKER_BASE_URL` is configured (SSRF-safe HTTP/HTTPS URL, metadata hosts blocked), cameras with a blank `stream_url` automatically inherit `<base_url>/live/<camera_id>/` and poll `<base_url>/api/cameras/<camera_id>/telemetry`. Explicit per-camera `Camera.stream_url` overrides (including `mock://`) always take precedence. The dashboard toolbar reports `LIVE`, `SIM`, or `DEGRADED` status dynamically with a **Retry Live Feed** control and keeps `?mock=1` available on API endpoints for preview/tests.
 
 The Hub uses constant-time comparison (`hmac.compare_digest`) to prevent timing side-channel attacks.
 
@@ -67,7 +71,7 @@ Every camera connected to an edge node is mapped hierarchically under a physical
 #### A. Security Webhook Ingestion
 - **Endpoint:** `POST /api/v1/security/events/`
 - **Authentication:** `X-Tracker-Signature` header calculated as:
-  $$\text{HMAC-SHA256}(\text{TRACKER\_SHARED\_SECRET}, \text{raw\_json\_body})$$
+  $$\text{HMAC-SHA256}(\text{INTELLIGENT\_TRACKER\_SECRET\_KEY}, \text{raw\_json\_body})$$
 - **Payload Schema:**
   ```json
   {

@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-26] feat: Complete Step 3: Media Referrer-Policy, Tracker Retry UX, and Dead-Model Hygiene
+- **Type**: feat
+- **Summary**: Updated intelligent_tracker_hub dashboard partials with dynamic LIVE/SIM/DEGRADED status banner, Retry Live Feed controls, and i18n labels without ?mock=1 onerror lock-in; extracted tracker status JS partial under 350L; aligned INTELLIGENT_TRACKER_SECRET_KEY and optional INTELLIGENT_TRACKER_BASE_URL across integration guide, .env.example, and docker-compose.yml (empty defaults); removed unused LayoutLanguages model/form with migration 0002_delete_layoutlanguages; resolved OBS-007 and OBS-008.
+- **Files** (11):
+  - `.env.example`
+  - `docker-compose.yml`
+  - `documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_camera_modal.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_matrix_toolbar.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_telemetry_scripts.html`
+  - `intelligent_tracker_hub/templates/intelligent_tracker_hub/partials/_video_matrix.html`
+  - `language_management/models.py`
+  - ... (+3 more)
+- **Verification**: pytest tests/test_video_gallery.py tests/test_video_gallery_views.py tests/tracker/ tests/test_asgi_runtime_config.py tests/test_theme_management.py -v (181 passed)
+
 ## [2026-12-26] fix: Remediate multi-theme header, dropdown, mobile collapse, and hero CTA parity (OBS-001-OBS-006)
 - **Type**: fix
 - **Summary**: Unified Bootstrap 5 header styling in @layer components with navbar-expand-xl, raised Tailwind and Minimal desktop breakpoints to 1280px with compact sizing and wordmark hiding below 1400px, fixed Minimal d-flex layer override and Alpine mobile drawer display, added .img-fluid to theme-adapter.css, anchored Minimal dropdowns left with dark hero banner and high-contrast CTA hover, and resolved OBS-001 through OBS-006.
@@ -128,14 +143,3 @@
   - `create_enterprise_site/`
   - ... (+2 more)
 - **Verification**: pytest tests/test_create_enterprise_site_cli.py tests/test_create_site.py tests/test_create_site_command.py
-
-## [2026-11-19] feat: Milestone 17.3: manage.py create_site CLI Wizard & Docs
-- **Type**: feat
-- **Summary**: Implemented interactive and non-interactive manage.py create_site wizard, documentation/create_site.md, and E2E CLI tests.
-- **Files** (5):
-  - `milestone_plan.md`
-  - `tests/test_create_site.py`
-  - `documentation/create_site.md`
-  - `plugin_registry/management/`
-  - `tests/test_create_site_command.py`
-- **Verification**: pytest tests/test_create_site.py tests/test_create_site_command.py

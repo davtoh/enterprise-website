@@ -186,3 +186,31 @@ def test_dashboard_and_camera_upsert_respect_base_url(client, auth_user):
             {"camera_id": "cam-override-mock", "name": "Demo Gate", "stream_url": "mock://"},
         )
         assert Camera.objects.get(camera_id="cam-override-mock").stream_url == "mock://"
+
+
+@pytest.mark.django_db
+def test_dashboard_status_banner_and_no_mock_onerror_lockin(client, auth_user):
+    """Dashboard renders dynamic SIM/LIVE/DEGRADED banner, retry controls, and no ?mock=1 onerror lock-in."""
+    client.force_login(auth_user)
+    url = reverse("intelligent_tracker_hub:dashboard")
+    Camera.objects.create(camera_id="cam-ux-01", name="UX Gate", stream_url="", status=CameraStatus.OFFLINE)
+
+    with override_settings(INTELLIGENT_TRACKER_BASE_URL=""):
+        html_sim = client.get(url).content.decode("utf-8")
+        assert 'id="trackerStatusBadge"' in html_sim
+        assert 'data-mode="simulated"' in html_sim
+        assert 'id="trackerStatusBanner"' in html_sim
+        assert 'id="btnRetryTrackerFeeds"' in html_sim
+        assert 'id="btn-retry-cam-ux-01"' in html_sim
+        assert "handleStreamError(this, 'cam-ux-01')" in html_sim
+        assert "data-live-src=" in html_sim
+        assert "?mock=1" not in html_sim
+
+    with override_settings(INTELLIGENT_TRACKER_BASE_URL="http://tracker.example.invalid:8000"):
+        html_live = client.get(url).content.decode("utf-8")
+        assert 'data-mode="live"' in html_live
+        assert "http://tracker.example.invalid:8000" in html_live
+
+        Camera.objects.create(camera_id="cam-ux-mock", name="Mock Gate", stream_url="mock://")
+        html_mixed = client.get(url).content.decode("utf-8")
+        assert 'data-mode="mixed"' in html_mixed

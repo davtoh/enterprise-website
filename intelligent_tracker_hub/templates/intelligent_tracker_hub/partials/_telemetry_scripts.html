@@ -1,4 +1,5 @@
 {% load i18n %}
+{% include "intelligent_tracker_hub/partials/_tracker_status_scripts.html" %}
 <!-- Telemetry Canvas & Web Audio Script -->
 <script>
   let audioAlarmEnabled = true;
@@ -39,11 +40,11 @@
     const txt = document.getElementById("audioStatusText");
     if (audioAlarmEnabled) {
       btn.className = "btn btn-outline-warning btn-sm";
-      txt.textContent = "{% trans 'Alarm Audio: ON' %}";
+      txt.textContent = TRACKER_I18N.alarmOn;
       playAlertChime();
     } else {
       btn.className = "btn btn-outline-secondary btn-sm";
-      txt.textContent = "{% trans 'Alarm Audio: MUTED' %}";
+      txt.textContent = TRACKER_I18N.alarmMuted;
     }
   }
 
@@ -86,7 +87,7 @@
     if (!btn) {
       idField.value = "";
       nameField.value = "";
-      urlField.value = "mock://";
+      urlField.value = urlField.dataset.defaultUrl || "";
       siteField.value = "";
       statusField.value = "ONLINE";
       fpsField.value = 30;
@@ -95,7 +96,7 @@
     }
     idField.value = btn.dataset.camId || "";
     nameField.value = btn.dataset.camName || "";
-    urlField.value = btn.dataset.camUrl || "mock://";
+    urlField.value = btn.dataset.camUrl || "";
     siteField.value = btn.dataset.camSite || "";
     statusField.value = btn.dataset.camStatus || "OFFLINE";
     fpsField.value = btn.dataset.camFps || 30;
@@ -183,8 +184,17 @@
 
         const fpsBadge = document.getElementById(`fps-badge-${cameraId}`);
         if (fpsBadge && data.fps != null) fpsBadge.textContent = `FPS: ${data.fps}`;
-        const srcBadge = document.getElementById(`source-badge-${cameraId}`);
-        if (srcBadge && data.source) srcBadge.textContent = data.source === "edge-proxy" ? "EDGE" : "SIM";
+        const isEdge = data.source === "edge-proxy";
+        const isDegraded = data.fallback_reason === "edge-unreachable" || data.fallback_reason === "blocked-url";
+        const badgeTone = isEdge ? "text-success" : (isDegraded ? "text-warning" : "text-info");
+        setSourceBadge(
+          cameraId,
+          isEdge ? TRACKER_I18N.edge : (isDegraded ? TRACKER_I18N.degraded : TRACKER_I18N.sim),
+          badgeTone,
+          data.fallback_reason || (isEdge ? "edge-proxy" : "synthetic-mock")
+        );
+        cameraTelemetryState[cameraId] = { source: data.source || "synthetic-mock", fallback_reason: data.fallback_reason || "" };
+        updateTrackerBanner();
 
         if (data.active_tracks && data.active_tracks.length > 0) {
           const occBadge = document.getElementById(`occupancy-badge-${cameraId}`);
@@ -237,7 +247,11 @@
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", "hub-error");
+        cameraTelemetryState[cameraId] = { source: "error", fallback_reason: "hub-error" };
+        updateTrackerBanner();
+      });
   }
 
   const registerBtn = document.getElementById("btnRegisterCamera");

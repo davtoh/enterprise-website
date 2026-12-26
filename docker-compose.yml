@@ -24,6 +24,8 @@ services:
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0
       - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-False}
+      - INTELLIGENT_TRACKER_BASE_URL=${INTELLIGENT_TRACKER_BASE_URL:-}
+      - INTELLIGENT_TRACKER_SECRET_KEY=${INTELLIGENT_TRACKER_SECRET_KEY:-}
     volumes:
       - static_volume:/app/staticfiles
       - media_volume:/app/media

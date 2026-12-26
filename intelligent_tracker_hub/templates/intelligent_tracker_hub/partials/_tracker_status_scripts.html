@@ -1,0 +1,97 @@
+{% load i18n %}
+<!-- Tracker Status Banner & Retry Controls -->
+<script>
+  const cameraTelemetryState = {};
+  const TRACKER_I18N = {
+    live: "{% trans 'LIVE' %}",
+    sim: "{% trans 'SIM' %}",
+    degraded: "{% trans 'DEGRADED' %}",
+    edge: "{% trans 'EDGE' %}",
+    alarmOn: "{% trans 'Alarm Audio: ON' %}",
+    alarmMuted: "{% trans 'Alarm Audio: MUTED' %}",
+    msgLive: "{% trans 'Live edge tracker telemetry active.' %}",
+    msgMixed: "{% trans 'Mixed mode: some cameras use remote edge streams while others use simulated fallback.' %}",
+    msgUnreachable: "{% trans 'Edge tracker unreachable — showing simulated fallback. Use Retry Live Feed when ready.' %}",
+    msgBlocked: "{% trans 'One or more camera or tracker URLs were blocked by SSRF policy; using simulated fallback.' %}",
+    msgSimulated: "{% trans 'Simulated mode: set INTELLIGENT_TRACKER_BASE_URL or a per-camera stream URL to connect a live tracker node.' %}",
+    msgHubError: "{% trans 'Unable to reach Hub telemetry endpoint.' %}",
+  };
+
+  function setSourceBadge(cameraId, text, toneClass, titleText) {
+    const badge = document.getElementById(`source-badge-${cameraId}`);
+    if (!badge) return;
+    badge.textContent = text;
+    badge.className = `badge bg-black bg-opacity-75 ${toneClass} small font-monospace`;
+    if (titleText) badge.title = titleText;
+  }
+
+  function handleStreamError(img, cameraId) {
+    if (!img) return;
+    img.dataset.streamError = "true";
+    setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", "stream-error");
+    cameraTelemetryState[cameraId] = { source: "error", fallback_reason: "edge-unreachable" };
+    updateTrackerBanner();
+  }
+
+  function retryCameraFeed(cameraId) {
+    const img = document.getElementById(`stream-img-${cameraId}`);
+    const btn = document.getElementById(`btn-play-${cameraId}`);
+    if (img) {
+      const baseSrc = img.dataset.liveSrc || img.getAttribute("src") || "";
+      if (baseSrc) {
+        const sep = baseSrc.includes("?") ? "&" : "?";
+        img.src = `${baseSrc}${sep}_retry=${Date.now()}`;
+      }
+      img.dataset.paused = "false";
+      img.dataset.streamError = "false";
+      img.dataset.origSrc = baseSrc;
+    }
+    if (btn) btn.innerHTML = '<i class="fa fa-pause"></i>';
+    if (typeof renderTelemetry === "function") renderTelemetry(cameraId);
+  }
+
+  function retryAllCameraFeeds() {
+    if (typeof cameraIds !== "undefined") {
+      cameraIds.forEach(id => retryCameraFeed(id));
+    }
+  }
+
+  function updateTrackerBanner() {
+    const badge = document.getElementById("trackerStatusBadge");
+    const dot = document.getElementById("trackerStatusDot");
+    const txt = document.getElementById("trackerStatusText");
+    const detail = document.getElementById("trackerStatusDetail");
+    if (!badge || !txt) return;
+    const states = Object.values(cameraTelemetryState);
+    if (states.length === 0) return;
+
+    const liveCount = states.filter(s => s.source === "edge-proxy").length;
+    const unreachable = states.some(s => s.fallback_reason === "edge-unreachable");
+    const blocked = states.some(s => s.fallback_reason === "blocked-url");
+    const hubErr = states.some(s => s.fallback_reason === "hub-error");
+
+    if (liveCount === states.length) {
+      badge.className = "badge bg-success d-inline-flex align-items-center gap-1 px-2 py-1";
+      badge.dataset.mode = "live";
+      if (dot) dot.className = "spinner-grow spinner-grow-sm text-light soc-live-dot";
+      txt.textContent = TRACKER_I18N.live;
+      if (detail) detail.textContent = TRACKER_I18N.msgLive;
+    } else if (unreachable || blocked || hubErr || liveCount > 0) {
+      badge.className = "badge bg-warning text-dark d-inline-flex align-items-center gap-1 px-2 py-1";
+      badge.dataset.mode = "degraded";
+      if (dot) dot.className = "fa fa-exclamation-triangle";
+      txt.textContent = TRACKER_I18N.degraded;
+      if (detail) {
+        detail.textContent = hubErr
+          ? TRACKER_I18N.msgHubError
+          : (blocked ? TRACKER_I18N.msgBlocked : (unreachable ? TRACKER_I18N.msgUnreachable : TRACKER_I18N.msgMixed));
+      }
+    } else {
+      badge.className = "badge bg-secondary d-inline-flex align-items-center gap-1 px-2 py-1";
+      badge.dataset.mode = "simulated";
+      if (dot) dot.className = "fa fa-flask";
+      txt.textContent = TRACKER_I18N.sim;
+      if (detail) detail.textContent = TRACKER_I18N.msgSimulated;
+    }
+  }
+</script>
