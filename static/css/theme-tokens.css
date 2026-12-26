@@ -161,6 +161,20 @@ button.btn-hero-cta:focus {
 /* ==========================================================================
    3. Navbar & Menu Color System
    ========================================================================== */
+#header.site-header,
+#header:has(> .tw-header-bar) {
+  position: sticky;
+  top: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 1020;
+}
+
+#header.site-header.header-scrolled,
+#header:has(> .tw-header-bar).header-scrolled {
+  background: transparent;
+}
+
 .navbar-brand-theme {
   background: #ffffff;
   border-bottom: 3px solid transparent;
@@ -172,6 +186,7 @@ button.btn-hero-cta:focus {
   font-weight: 500;
   font-size: 0.9rem;
   letter-spacing: 0.3px;
+  white-space: nowrap;
   transition: all 0.2s ease;
   padding: 0.5rem 0.85rem;
   border-radius: 6px;
@@ -187,8 +202,10 @@ button.btn-hero-cta:focus {
 
 .navbar.navbar-brand-theme .nav-item.active .nav-link,
 .navbar.navbar-brand-theme .nav-link.active,
+.navbar.navbar-brand-theme .nav-link[aria-current="page"],
 .navbar-brand-theme .nav-item.active .nav-link,
-.navbar-brand-theme .nav-link.active {
+.navbar-brand-theme .nav-link.active,
+.navbar-brand-theme .nav-link[aria-current="page"] {
   color: var(--brand-primary);
   font-weight: 600;
   background-color: rgba(255, 125, 89, 0.12);

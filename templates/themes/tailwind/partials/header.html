@@ -1,27 +1,27 @@
 {% load static %}
 {% load i18n %}
 
-<header class="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm" x-data="{ mobileOpen: false }">
+<div class="tw-header-bar bg-white border-b border-gray-200 shadow-sm" x-data="{ mobileOpen: false }">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="flex justify-between h-16 items-center">
+    <div class="flex justify-between min-h-16 py-2 items-center gap-3 lg:gap-4">
       <!-- Brand Logo -->
       <div class="flex-shrink-0 flex items-center">
         <a href="{% url 'home:index' %}" class="flex items-center space-x-2" title="{% trans 'Enterprise Website' %}">
           <img class="h-9 w-auto" src="{% static 'img/logo.png' %}" alt="Enterprise Logo" title="{% trans 'Enterprise Website' %}">
-          <span class="hidden sm:inline-block font-bold text-gray-900 text-lg">{% trans "Enterprise Website" %}</span>
+          <span class="hidden sm:inline-block font-bold text-gray-900 text-lg whitespace-nowrap">{% trans "Enterprise Website" %}</span>
         </a>
       </div>
 
       <!-- Desktop Navigation -->
-      <nav class="hidden md:flex space-x-6 items-center">
+      <nav class="hidden lg:flex items-center gap-1 xl:gap-2 min-w-0 flex-1">
         {% if main_navigation %}
           {% for nav_item in main_navigation %}
             {% if nav_item.children %}
-              <div class="relative inline-flex items-center" x-data="{ open: false }">
+              <div class="relative inline-flex items-center flex-shrink-0" x-data="{ open: false }">
                 {% if nav_item.url and nav_item.url != '#' %}
                   <a
-                    href="{{ nav_item.url }}"
-                    class="pl-3 pr-1 py-2 text-sm font-medium inline-flex items-center {% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-600 hover:text-brand-600{% endif %}">
+                    href="{{ nav_item.url }}"{% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %} aria-current="page"{% endif %}
+                    class="pl-2.5 pr-1 py-2 text-sm font-medium inline-flex items-center whitespace-nowrap {% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-600 hover:text-brand-600{% endif %}">
                     {% if nav_item.icon %}<i class="{{ nav_item.icon }} mr-1.5"></i>{% endif %}
                     <span>{% trans nav_item.title %}</span>
                   </a>
@@ -30,7 +30,7 @@
                     @click.away="open = false"
                     type="button"
                     aria-label="{% trans 'Toggle submenu' %}"
-                    class="text-gray-500 hover:text-brand-600 pr-2 py-2 text-sm inline-flex items-center">
+                    class="text-gray-500 hover:text-brand-600 pr-2 py-2 text-sm inline-flex items-center whitespace-nowrap">
                     <i class="fa fa-chevron-down text-xs"></i>
                   </button>
                 {% else %}
@@ -38,7 +38,7 @@
                     @click="open = !open"
                     @click.away="open = false"
                     type="button"
-                    class="text-gray-600 hover:text-brand-600 px-3 py-2 text-sm font-medium inline-flex items-center">
+                    class="text-gray-600 hover:text-brand-600 px-2.5 py-2 text-sm font-medium inline-flex items-center whitespace-nowrap">
                     {% if nav_item.icon %}<i class="{{ nav_item.icon }} mr-1.5"></i>{% endif %}
                     <span>{% trans nav_item.title %}</span>
                     <i class="fa fa-chevron-down ml-1.5 text-xs text-gray-400"></i>
@@ -67,26 +67,26 @@
               </div>
             {% else %}
               <a
-                href="{{ nav_item.url }}"
-                class="px-3 py-2 text-sm font-medium {% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-600 hover:text-brand-600{% endif %}">
+                href="{{ nav_item.url }}"{% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %} aria-current="page"{% endif %}
+                class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-600 hover:text-brand-600{% endif %}">
                 {% if nav_item.icon %}<i class="{{ nav_item.icon }} mr-1.5"></i>{% endif %}
                 <span>{% trans nav_item.title %}</span>
               </a>
             {% endif %}
           {% endfor %}
         {% else %}
-          <a href="{% url 'home:index' %}" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-brand-600">{% trans "Home" %}</a>
-          <a href="{% url 'home:about' %}" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-brand-600">{% trans "About Us" %}</a>
-          <a href="{% url 'home:services' %}" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-brand-600">{% trans "Services" %}</a>
-          <a href="{% url 'home:products' %}" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-brand-600">{% trans "Products" %}</a>
-          <a href="{% url 'home:contact' %}" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-brand-600">{% trans "Contact" %}</a>
+          <a href="{% url 'home:index' %}"{% if request.resolver_match.view_name == 'home:index' or request.resolver_match.view_name == 'home:index_file' %} aria-current="page"{% endif %} class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if request.resolver_match.view_name == 'home:index' or request.resolver_match.view_name == 'home:index_file' %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-700 hover:text-brand-600{% endif %}">{% trans "Home" %}</a>
+          <a href="{% url 'home:about' %}"{% if request.resolver_match.view_name == 'home:about' or request.resolver_match.view_name == 'home:about_file' %} aria-current="page"{% endif %} class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if request.resolver_match.view_name == 'home:about' or request.resolver_match.view_name == 'home:about_file' %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-700 hover:text-brand-600{% endif %}">{% trans "About Us" %}</a>
+          <a href="{% url 'home:services' %}"{% if request.resolver_match.view_name == 'home:services' or request.resolver_match.view_name == 'home:services_file' %} aria-current="page"{% endif %} class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if request.resolver_match.view_name == 'home:services' or request.resolver_match.view_name == 'home:services_file' %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-700 hover:text-brand-600{% endif %}">{% trans "Services" %}</a>
+          <a href="{% url 'home:products' %}"{% if request.resolver_match.view_name == 'home:products' or request.resolver_match.view_name == 'home:products_file' %} aria-current="page"{% endif %} class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if request.resolver_match.view_name == 'home:products' or request.resolver_match.view_name == 'home:products_file' %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-700 hover:text-brand-600{% endif %}">{% trans "Products" %}</a>
+          <a href="{% url 'home:contact' %}"{% if request.resolver_match.view_name == 'home:contact' or request.resolver_match.view_name == 'home:contact_file' %} aria-current="page"{% endif %} class="px-2.5 py-2 text-sm font-medium whitespace-nowrap {% if request.resolver_match.view_name == 'home:contact' or request.resolver_match.view_name == 'home:contact_file' %}text-brand-600 font-semibold border-b-2 border-brand-600{% else %}text-gray-700 hover:text-brand-600{% endif %}">{% trans "Contact" %}</a>
           <!-- Apps Dropdown -->
-          <div class="relative" x-data="{ open: false }">
+          <div class="relative flex-shrink-0" x-data="{ open: false }">
             <button 
               @click="open = !open" 
               @click.away="open = false" 
               type="button" 
-              class="text-gray-700 hover:text-brand-600 px-3 py-2 text-sm font-medium inline-flex items-center">
+              class="text-gray-700 hover:text-brand-600 px-2.5 py-2 text-sm font-medium inline-flex items-center whitespace-nowrap">
               <span>{% trans "Apps" %}</span>
               <i class="fa fa-chevron-down ml-1.5 text-xs text-gray-400"></i>
             </button>
@@ -132,17 +132,17 @@
       </nav>
 
       <!-- Right Controls: Theme Selector, Language, Auth -->
-      <div class="hidden md:flex items-center space-x-3">
+      <div class="hidden lg:flex items-center gap-2 xl:gap-3 flex-shrink-0">
         <!-- Theme Selector -->
         {% include 'partials/theme_selector.html' %}
 
         <!-- Language Selector -->
-        <div class="relative" x-data="{ open: false }">
+        <div class="relative flex-shrink-0" x-data="{ open: false }">
           <button 
             @click="open = !open" 
             @click.away="open = false" 
             type="button" 
-            class="inline-flex items-center px-2.5 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none">
+            class="inline-flex items-center whitespace-nowrap flex-shrink-0 px-2.5 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none">
             <i class="fa fa-globe mr-1.5 text-gray-500"></i>
             <span class="uppercase text-xs font-bold">{{ LANGUAGE_CODE|default:'en' }}</span>
           </button>
@@ -169,12 +169,12 @@
 
         <!-- Auth -->
         {% if user.is_authenticated %}
-          <div class="relative" x-data="{ open: false }">
+          <div class="relative flex-shrink-0" x-data="{ open: false }">
             <button 
               @click="open = !open" 
               @click.away="open = false" 
               type="button" 
-              class="inline-flex items-center px-3 py-2 text-sm font-semibold text-gray-700 hover:text-brand-600 focus:outline-none">
+              class="inline-flex items-center whitespace-nowrap flex-shrink-0 px-3 py-2 text-sm font-semibold text-gray-700 hover:text-brand-600 focus:outline-none">
               <i class="fa fa-user-circle mr-1.5 text-brand-600 text-lg"></i>
               <span>{{ user.username }}</span>
             </button>
@@ -204,16 +204,18 @@
             </div>
           </div>
         {% else %}
-          <a href="{% url 'user_management:login' %}" class="text-gray-700 hover:text-brand-600 text-sm font-medium px-3 py-2">{% trans "Login" %}</a>
-          <a href="{% url 'user_management:signup' %}" class="inline-flex items-center justify-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-brand-600 hover:bg-brand-700 shadow-sm">{% trans "Signup" %}</a>
+          <a href="{% url 'user_management:login' %}" class="text-gray-700 hover:text-brand-600 text-sm font-medium px-2.5 py-2 whitespace-nowrap flex-shrink-0">{% trans "Login" %}</a>
+          <a href="{% url 'user_management:signup' %}" class="inline-flex items-center justify-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-brand-600 hover:bg-brand-700 shadow-sm whitespace-nowrap flex-shrink-0">{% trans "Signup" %}</a>
         {% endif %}
       </div>
 
       <!-- Mobile menu button -->
-      <div class="flex items-center md:hidden">
+      <div class="flex items-center lg:hidden">
         <button 
           @click="mobileOpen = !mobileOpen" 
           type="button" 
+          aria-label="{% trans 'Toggle navigation' %}"
+          :aria-expanded="mobileOpen.toString()"
           class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none">
           <i class="fa" :class="mobileOpen ? 'fa-times' : 'fa-bars'"></i>
         </button>
@@ -222,12 +224,24 @@
   </div>
 
   <!-- Mobile dropdown menu -->
-  <div x-show="mobileOpen" x-cloak class="md:hidden border-t border-gray-200 px-4 pt-2 pb-4 space-y-1">
+  <div x-show="mobileOpen" x-cloak class="lg:hidden border-t border-gray-200 px-4 pt-2 pb-4 space-y-1">
     {% if main_navigation %}
       {% for nav_item in main_navigation %}
-        <a href="{{ nav_item.url }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">
+        <a href="{{ nav_item.url }}"{% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %} aria-current="page"{% endif %} class="block px-3 py-2 rounded-md text-base font-medium {% if nav_item.url_name and request.resolver_match.view_name == nav_item.url_name %}text-brand-600 bg-brand-50 font-semibold{% else %}text-gray-700 hover:bg-gray-50{% endif %}">
           {% if nav_item.icon %}<i class="{{ nav_item.icon }} mr-2"></i>{% endif %}{% trans nav_item.title %}
         </a>
+        {% if nav_item.children %}
+          {% for child in nav_item.children %}
+            <a href="{{ child.url }}" class="block pl-6 pr-3 py-1.5 rounded-md text-sm text-gray-600 hover:bg-gray-50">
+              {% if child.icon %}<i class="{{ child.icon }} mr-2 text-gray-400"></i>{% endif %}{% trans child.title %}
+            </a>
+            {% for grandchild in child.children %}
+              <a href="{{ grandchild.url }}" class="block pl-9 pr-3 py-1 rounded-md text-xs text-gray-500 hover:bg-gray-50">
+                {% if grandchild.icon %}<i class="{{ grandchild.icon }} mr-2 text-gray-400"></i>{% else %}<i class="fa fa-angle-right mr-2 text-gray-400"></i>{% endif %}{% trans grandchild.title %}
+              </a>
+            {% endfor %}
+          {% endfor %}
+        {% endif %}
       {% endfor %}
     {% else %}
       <a href="{% url 'home:index' %}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">{% trans "Home" %}</a>
@@ -245,8 +259,37 @@
         <a href="{% url 'task_runner:list' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-terminal mr-2 text-brand-600"></i>{% trans "Background Tasks" %}</a>
       </div>
     {% endif %}
-    <div class="pt-4 border-t border-gray-200">
+    <div class="pt-3 border-t border-gray-200 space-y-3">
       {% include 'partials/theme_selector.html' %}
+      <div class="flex flex-wrap gap-1.5">
+        {% get_available_languages as LANGUAGES %}
+        {% get_language_info_list for LANGUAGES as languages %}
+        {% for lang in languages %}
+          <form action="{% url 'set_language' %}" method="post" class="inline-flex">
+            {% csrf_token %}
+            <input name="next" type="hidden" value="{{ request.path }}">
+            <input name="language" type="hidden" value="{{ lang.code }}">
+            <button type="submit" class="px-2.5 py-1 rounded border text-xs font-medium {% if lang.code == LANGUAGE_CODE %}border-brand-600 bg-brand-50 text-brand-700 font-semibold{% else %}border-gray-300 text-gray-700 hover:bg-gray-50{% endif %}">
+              {{ lang.code|upper }}
+            </button>
+          </form>
+        {% endfor %}
+      </div>
+      <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+        {% if user.is_authenticated %}
+          <a href="{% url 'user_management:profile' %}" class="px-3 py-1.5 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-id-card-o mr-1.5"></i>{% trans "Profile" %}</a>
+          {% if user.is_staff %}
+            <a href="{% url 'admin:index' %}" class="px-3 py-1.5 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-shield mr-1.5"></i>{% trans "Site Admin" %}</a>
+          {% endif %}
+          <form method="post" action="{% url 'user_management:logout' %}" class="inline-flex">
+            {% csrf_token %}
+            <button type="submit" class="px-3 py-1.5 rounded-md text-sm text-red-600 hover:bg-red-50"><i class="fa fa-sign-out mr-1.5"></i>{% trans "Logout" %}</button>
+          </form>
+        {% else %}
+          <a href="{% url 'user_management:login' %}" class="px-3 py-1.5 rounded-md border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50">{% trans "Login" %}</a>
+          <a href="{% url 'user_management:signup' %}" class="px-3 py-1.5 rounded-md text-sm font-medium text-white bg-brand-600 hover:bg-brand-700">{% trans "Signup" %}</a>
+        {% endif %}
+      </div>
     </div>
   </div>
-</header>
+</div>
