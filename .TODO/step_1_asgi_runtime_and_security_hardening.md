@@ -16,9 +16,9 @@
 
 ## Milestone 1: Async Streaming Generators & Bounded Video Downloads (OBS-009)
 
-- [ ] **intelligent_tracker_hub/api/streaming.py**: Convert generate_synthetic_mjpeg_stream and stream_mjpeg_gateway to async generators with asyncio.sleep, disconnect-safe cancellation, and context-managed streaming HTTP clients; close responses cleanly in LiveTelemetryStreamApiView.
-- [ ] **intelligent_tracker_hub/api/video_streaming.py**: Convert _file_range_iterator, _full_file_iterator, and edge_stream_generator to async generators; return 416 Range Not Satisfiable on invalid Range headers; enforce max-size cap and context-managed streaming in _download_remote_video.
-- [ ] **tests/tracker/test_streaming_async.py**: Add ASGI async-iteration tests proving StreamingHttpResponse.__aiter__ yields incrementally without list() materialization, handles cancellation cleanly, rejects invalid Range with 416, and enforces download size caps.
+- [x] **intelligent_tracker_hub/api/streaming.py**: Convert generate_synthetic_mjpeg_stream and stream_mjpeg_gateway to async generators with asyncio.sleep, disconnect-safe cancellation, and context-managed streaming HTTP clients; close responses cleanly in LiveTelemetryStreamApiView.
+- [x] **intelligent_tracker_hub/api/video_streaming.py**: Convert _file_range_iterator, _full_file_iterator, and edge_stream_generator to async generators; return 416 Range Not Satisfiable on invalid Range headers; enforce max-size cap and context-managed streaming in _download_remote_video.
+- [x] **tests/tracker/test_streaming_async.py**: Add ASGI async-iteration tests proving StreamingHttpResponse.__aiter__ yields incrementally without list() materialization, handles cancellation cleanly, rejects invalid Range with 416, and enforces download size caps.
 
 Verifier: `pytest tests/tracker/test_streaming_async.py -v`
 

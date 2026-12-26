@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import closing
 import hashlib
 import logging
 import os
@@ -6,7 +8,7 @@ import uuid
 import requests
 
 from django.core.files.base import ContentFile
-from django.http import StreamingHttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -16,6 +18,22 @@ from rest_framework.views import APIView
 from video_gallery.models import VideoItem
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_MAX_ARCHIVE_BYTES = 100 * 1024 * 1024  # 100 MiB default cap for remote archival
+_END_OF_STREAM = object()
+
+
+def _get_max_archive_bytes() -> int:
+    """Resolve remote archive byte cap from TRACKER_MAX_VIDEO_ARCHIVE_BYTES env var."""
+    raw = os.getenv("TRACKER_MAX_VIDEO_ARCHIVE_BYTES", "")
+    if not raw:
+        return _DEFAULT_MAX_ARCHIVE_BYTES
+    try:
+        value = int(raw)
+        return value if value > 0 else _DEFAULT_MAX_ARCHIVE_BYTES
+    except ValueError:
+        logger.warning("Invalid TRACKER_MAX_VIDEO_ARCHIVE_BYTES=%r; using default %d.", raw, _DEFAULT_MAX_ARCHIVE_BYTES)
+        return _DEFAULT_MAX_ARCHIVE_BYTES
 
 
 def _check_local_archive(video_item) -> tuple[bool, str | None, int]:
@@ -33,36 +51,56 @@ def _check_local_archive(video_item) -> tuple[bool, str | None, int]:
     return False, None, 0
 
 
-def _file_range_iterator(path: str, offset: int, length: int, chunk_size: int = 65536):
-    """Yield byte slices from a local file for HTTP 206 Range responses."""
+async def _file_range_iterator(path: str, offset: int, length: int, chunk_size: int = 65536):
+    """Asynchronously yield byte slices from a local file for HTTP 206 Range responses."""
     with open(path, "rb") as handle:
         handle.seek(offset)
         remaining = length
         while remaining > 0:
-            data = handle.read(min(remaining, chunk_size))
+            data = await asyncio.to_thread(handle.read, min(remaining, chunk_size))
             if not data:
                 break
             remaining -= len(data)
             yield data
 
 
-def _full_file_iterator(path: str, chunk_size: int = 65536):
-    """Yield full file chunks for HTTP 200 local vault streaming."""
+async def _full_file_iterator(path: str, chunk_size: int = 65536):
+    """Asynchronously yield full file chunks for HTTP 200 local vault streaming."""
     with open(path, "rb") as handle:
         while True:
-            data = handle.read(chunk_size)
+            data = await asyncio.to_thread(handle.read, chunk_size)
             if not data:
                 break
             yield data
 
 
-def _stream_local_file(request, file_path: str, file_size: int) -> StreamingHttpResponse:
-    """Serve local archived MP4 with HTTP 206 byte-range support."""
+def _parse_byte_range(range_header: str, file_size: int) -> tuple[str, int, int]:
+    """Parse HTTP Range header into ('none'|'valid'|'invalid', start, end)."""
+    if not range_header:
+        return "none", 0, 0
+    if file_size <= 0:
+        return "invalid", 0, 0
+    match = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header.strip())
+    if not match:
+        return "invalid", 0, 0
+    start = int(match.group(1))
+    end = min(int(match.group(2)) if match.group(2) else file_size - 1, file_size - 1)
+    if start >= file_size or start > end:
+        return "invalid", 0, 0
+    return "valid", start, end
+
+
+def _stream_local_file(request, file_path: str, file_size: int) -> HttpResponse:
+    """Serve local archived MP4 with HTTP 206 byte-range support and 416 validation."""
     range_header = request.headers.get("Range") or request.META.get("HTTP_RANGE", "")
-    match = re.match(r"bytes=(\d+)-(\d*)", range_header) if (range_header and file_size) else None
-    if match:
-        start = int(match.group(1))
-        end = min(int(match.group(2)) if match.group(2) else file_size - 1, file_size - 1)
+    range_state, start, end = _parse_byte_range(range_header, file_size)
+    if range_state == "invalid":
+        response = HttpResponse(status=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE)
+        response["Content-Range"] = f"bytes */{file_size}"
+        response["Accept-Ranges"] = "bytes"
+        response["X-Evidence-Source"] = "local-vault"
+        return response
+    if range_state == "valid":
         content_length = (end - start) + 1
         response = StreamingHttpResponse(
             _file_range_iterator(file_path, start, content_length),
@@ -84,14 +122,16 @@ def _stream_local_file(request, file_path: str, file_size: int) -> StreamingHttp
 
 
 def _build_edge_response(edge_resp, is_corruption_fallback: bool) -> StreamingHttpResponse:
-    """Wrap upstream requests.Response in a Django StreamingHttpResponse."""
-    def edge_stream_generator():
-        try:
-            for chunk in edge_resp.iter_content(chunk_size=65536):
+    """Wrap upstream requests.Response in a Django async StreamingHttpResponse."""
+    async def edge_stream_generator():
+        with closing(edge_resp):
+            chunk_iter = iter(edge_resp.iter_content(chunk_size=65536))
+            while True:
+                chunk = await asyncio.to_thread(next, chunk_iter, _END_OF_STREAM)
+                if chunk is _END_OF_STREAM:
+                    break
                 if chunk:
                     yield chunk
-        finally:
-            edge_resp.close()
 
     status_code = status.HTTP_206_PARTIAL_CONTENT if edge_resp.status_code == 206 else status.HTTP_200_OK
     response = StreamingHttpResponse(
@@ -131,28 +171,50 @@ def _stream_remote_edge(request, remote_url: str, is_corruption_fallback: bool):
     return _build_edge_response(edge_resp, is_corruption_fallback)
 
 
-def _download_remote_video(remote_url: str) -> tuple[bytes | None, Response | None]:
-    """Download and validate remote video bytes for cloud vault archival."""
+def _oversized_archive_response(remote_url: str, max_bytes: int) -> Response:
+    """Return HTTP 413 response when a remote archive stream exceeds the configured cap."""
+    return Response(
+        {
+            "error": f"Remote stream payload exceeds maximum allowed size ({max_bytes} bytes).",
+            "max_bytes": max_bytes,
+            "source_url": remote_url,
+        },
+        status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+    )
+
+
+def _download_remote_video(remote_url: str, max_bytes: int | None = None) -> tuple[bytes | None, Response | None]:
+    """Stream and validate remote video bytes for cloud vault archival with a hard size cap."""
     if not remote_url or not (remote_url.startswith("http://") or remote_url.startswith("https://")):
         return None, Response(
             {"error": "Video has no remote source URL to archive or repair from."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    limit = _get_max_archive_bytes() if max_bytes is None else max_bytes
+    buffer = bytearray()
     try:
-        remote_resp = requests.get(remote_url, stream=True, timeout=(5, 60))
-        remote_resp.raise_for_status()
-        content = remote_resp.content
+        with closing(requests.get(remote_url, stream=True, timeout=(5, 60))) as remote_resp:
+            remote_resp.raise_for_status()
+            declared_length = remote_resp.headers.get("Content-Length")
+            if isinstance(declared_length, (str, bytes)) and declared_length.isdigit() and int(declared_length) > limit:
+                return None, _oversized_archive_response(remote_url, limit)
+            for chunk in remote_resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                if len(buffer) + len(chunk) > limit:
+                    return None, _oversized_archive_response(remote_url, limit)
+                buffer.extend(chunk)
     except (requests.ConnectionError, requests.Timeout, requests.RequestException) as err:
         return None, Response(
             {"error": "Failed to pull remote video stream from reference.", "detail": str(err), "source_url": remote_url},
             status=status.HTTP_502_BAD_GATEWAY,
         )
-    if len(content) < 16:
+    if len(buffer) < 16:
         return None, Response(
             {"error": "Remote stream payload is invalid or empty (size < 16 bytes).", "source_url": remote_url},
             status=status.HTTP_502_BAD_GATEWAY,
         )
-    return content, None
+    return bytes(buffer), None
 
 
 class VideoEvidenceStreamGatewayApiView(APIView):

@@ -1,7 +1,8 @@
+import asyncio
+from contextlib import closing
 import io
 import logging
 import math
-import time
 
 import requests
 from PIL import Image, ImageDraw
@@ -83,49 +84,80 @@ def _encode_mjpeg_chunk(img: Image.Image) -> bytes:
     )
 
 
-def generate_synthetic_mjpeg_stream(
+def _render_synthetic_frame(camera_label: str, camera_id: str, now_str: str, frame_idx: int, fps: int) -> bytes:
+    """Render and JPEG-encode a single synthetic MJPEG frame."""
+    img = Image.new("RGB", (640, 360), color=(18, 22, 28))
+    draw = ImageDraw.Draw(img)
+    _draw_mjpeg_chrome(draw, camera_label, camera_id, now_str, frame_idx, fps)
+    _draw_mjpeg_target(draw, frame_idx)
+    return _encode_mjpeg_chunk(img)
+
+
+async def generate_synthetic_mjpeg_stream(
     camera_id: str, name: str = "", fps: int = 15, max_frames: int = None
 ):
-    """Generate a synthetic MJPEG stream with animated tracks for testing and fallback."""
+    """Asynchronously generate a synthetic MJPEG stream with animated tracks for testing and fallback."""
     frame_idx = 0
     camera_label = name or camera_id
     delay = 1.0 / max(1, min(fps, 30))
 
-    while max_frames is None or frame_idx < max_frames:
-        now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-4]
-        img = Image.new("RGB", (640, 360), color=(18, 22, 28))
-        draw = ImageDraw.Draw(img)
-        _draw_mjpeg_chrome(draw, camera_label, camera_id, now_str, frame_idx, fps)
-        _draw_mjpeg_target(draw, frame_idx)
-        yield _encode_mjpeg_chunk(img)
-        frame_idx += 1
-        if max_frames is None:
-            time.sleep(delay)
+    try:
+        while max_frames is None or frame_idx < max_frames:
+            now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-4]
+            chunk = await asyncio.to_thread(
+                _render_synthetic_frame, camera_label, camera_id, now_str, frame_idx, fps
+            )
+            yield chunk
+            frame_idx += 1
+            if max_frames is None:
+                await asyncio.sleep(delay)
+    except (asyncio.CancelledError, GeneratorExit):
+        return
 
 
-def stream_mjpeg_gateway(
+_END_OF_STREAM = object()
+
+
+def _open_edge_stream(stream_url: str):
+    """Open a streaming HTTP GET connection to an edge MJPEG endpoint."""
+    return requests.get(stream_url, stream=True, timeout=3)
+
+
+async def _yield_upstream_mjpeg(response, max_frames: int = None):
+    """Asynchronously yield non-empty chunks from a context-managed upstream response."""
+    frame_count = 0
+    chunk_iter = iter(response.iter_content(chunk_size=4096))
+    while max_frames is None or frame_count < max_frames:
+        chunk = await asyncio.to_thread(next, chunk_iter, _END_OF_STREAM)
+        if chunk is _END_OF_STREAM:
+            break
+        if chunk:
+            yield chunk
+            frame_count += 1
+
+
+async def stream_mjpeg_gateway(
     stream_url: str,
     camera_id: str,
     name: str = "",
     fps: int = 15,
     max_frames: int = None,
 ):
-    """Proxy an edge MJPEG stream, falling back to synthetic frames if unreachable."""
+    """Asynchronously proxy an edge MJPEG stream, falling back to synthetic frames if unreachable."""
     if not is_remote_edge_url(stream_url):
-        yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
+        async for chunk in generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames):
+            yield chunk
         return
 
     try:
-        response = requests.get(stream_url, stream=True, timeout=3)
-        if response.status_code == 200:
-            frame_count = 0
-            for chunk in response.iter_content(chunk_size=4096):
-                if chunk:
+        response = await asyncio.to_thread(_open_edge_stream, stream_url)
+        with closing(response):
+            if response.status_code == 200:
+                async for chunk in _yield_upstream_mjpeg(response, max_frames):
                     yield chunk
-                    frame_count += 1
-                    if max_frames is not None and frame_count >= max_frames:
-                        break
-            return
+                return
+    except (asyncio.CancelledError, GeneratorExit):
+        raise
     except Exception as e:
         logger.warning(
             "Failed to connect to edge stream %s for camera %s: %s. Falling back to synthetic stream.",
@@ -134,7 +166,8 @@ def stream_mjpeg_gateway(
             e,
         )
 
-    yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
+    async for chunk in generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames):
+        yield chunk
 
 
 def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
@@ -143,14 +176,14 @@ def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
     if not telemetry_url:
         return None
     try:
-        response = requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT)
-        if response.status_code != 200:
-            logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
-            return None
-        payload = response.json()
-        if not isinstance(payload, dict):
-            return None
-        return normalize_edge_telemetry(payload, camera, now)
+        with closing(requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT)) as response:
+            if response.status_code != 200:
+                logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
+                return None
+            payload = response.json()
+            if not isinstance(payload, dict):
+                return None
+            return normalize_edge_telemetry(payload, camera, now)
     except Exception as exc:
         logger.warning("Edge telemetry fetch failed for %s (%s): %s.", camera.camera_id, telemetry_url, exc)
         return None

@@ -1,6 +1,7 @@
 import json
 import uuid
 from unittest.mock import patch, MagicMock
+from asgiref.sync import async_to_sync
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -16,6 +17,33 @@ from video_gallery.models import VideoGallery, VideoItem
 from .conftest import SAMPLE_PNG_BASE64
 
 
+def _read_stream(response) -> bytes:
+    async def _collect():
+        return b"".join([chunk async for chunk in response])
+
+    return async_to_sync(_collect)()
+
+
+def _zero_copy_payload(event, site_code: str) -> bytes:
+    return json.dumps(
+        {
+            "event_id": str(event.event_id),
+            "title": "Intrusion Sliced Clip - Cam North 01",
+            "source_url": "http://192.168.1.150:8000/clips/intrusion_101.mp4",
+            "site_code": site_code,
+            "camera_id": "cam-north-01",
+            "duration_seconds": 18.5,
+            "thumbnail_base64": SAMPLE_PNG_BASE64,
+            "trajectory": [
+                {"x": 10.5, "y": 20.3, "t": 0.0},
+                {"x": 12.0, "y": 22.4, "t": 1.5},
+                {"x": 14.8, "y": 25.1, "t": 3.0},
+            ],
+            "metadata": {"zone": "Perimeter North", "confidence": 0.96},
+        }
+    ).encode("utf-8")
+
+
 def test_video_evidence_zero_copy_register(client, test_location):
     """
     Validates zero-copy lightweight video evidence registration without disk bloat.
@@ -27,23 +55,7 @@ def test_video_evidence_zero_copy_register(client, test_location):
         camera_id="cam-north-01",
         severity=SecuritySeverity.HIGH,
     )
-
-    payload = {
-        "event_id": str(event.event_id),
-        "title": "Intrusion Sliced Clip - Cam North 01",
-        "source_url": "http://192.168.1.150:8000/clips/intrusion_101.mp4",
-        "site_code": test_location.code,
-        "camera_id": "cam-north-01",
-        "duration_seconds": 18.5,
-        "thumbnail_base64": SAMPLE_PNG_BASE64,
-        "trajectory": [
-            {"x": 10.5, "y": 20.3, "t": 0.0},
-            {"x": 12.0, "y": 22.4, "t": 1.5},
-            {"x": 14.8, "y": 25.1, "t": 3.0},
-        ],
-        "metadata": {"zone": "Perimeter North", "confidence": 0.96},
-    }
-    raw_json = json.dumps(payload).encode("utf-8")
+    raw_json = _zero_copy_payload(event, test_location.code)
     signature = calculate_hmac_signature(raw_json)
 
     url = reverse("intelligent_tracker_api:video_gallery_register")
@@ -98,9 +110,7 @@ def test_video_evidence_register_tampered_hmac(client, db):
 
 
 def test_video_evidence_stream_gateway_remote_proxy(client, db):
-    """
-    Validates on-demand streaming reverse proxy with range forwarding.
-    """
+    """Validates on-demand streaming reverse proxy with range forwarding."""
     gallery = VideoGallery.objects.create(name="Proxy Gallery", slug="proxy-gallery")
     item = VideoItem.objects.create(
         gallery=gallery,
@@ -126,15 +136,14 @@ def test_video_evidence_stream_gateway_remote_proxy(client, db):
         assert response.status_code == 206
         assert response["Content-Range"] == "bytes 0-15/100"
         assert response["Content-Length"] == "16"
-        content = b"".join(response.streaming_content)
+        content = _read_stream(response)
         assert content == b"STREAMED_CHUNK_ASTREAMED_CHUNK_B"
         mock_get.assert_called_once()
+        mock_resp.close.assert_called_once()
 
 
 def test_video_evidence_stream_gateway_local_archived(client, db):
-    """
-    Validates streaming gateway on locally archived file with byte-range slicing.
-    """
+    """Validates streaming gateway on locally archived file with byte-range slicing."""
     gallery = VideoGallery.objects.create(name="Vault Gallery", slug="vault-gallery")
     video_content = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     item = VideoItem.objects.create(
@@ -149,20 +158,18 @@ def test_video_evidence_stream_gateway_local_archived(client, db):
     # Full request
     resp_full = client.get(url)
     assert resp_full.status_code == 200
-    assert b"".join(resp_full.streaming_content) == video_content
+    assert _read_stream(resp_full) == video_content
 
     # Range request (bytes 5-15)
     resp_range = client.get(url, HTTP_RANGE="bytes=5-15")
     assert resp_range.status_code == 206
     assert resp_range["Content-Range"] == f"bytes 5-15/{len(video_content)}"
     assert resp_range["Content-Length"] == "11"
-    assert b"".join(resp_range.streaming_content) == b"56789ABCDEF"
+    assert _read_stream(resp_range) == b"56789ABCDEF"
 
 
 def test_video_evidence_archive_action(client, db):
-    """
-    Validates on-demand dual-mode cloud archival pulling remote video into Hub storage.
-    """
+    """Validates on-demand dual-mode cloud archival pulling remote video into Hub storage."""
     gallery = VideoGallery.objects.create(name="Archival Gallery", slug="archival-gallery")
     item = VideoItem.objects.create(
         gallery=gallery,
@@ -173,7 +180,8 @@ def test_video_evidence_archive_action(client, db):
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200
-    mock_resp.content = b"FROZEN_MP4_EVIDENCE_BYTES_12345"
+    mock_resp.headers = {"Content-Length": "31"}
+    mock_resp.iter_content.return_value = [b"FROZEN_MP4_EVIDENCE_BYTES_12345"]
 
     with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp):
         url = reverse("intelligent_tracker_api:video_gallery_archive", kwargs={"video_id": item.id})
@@ -191,9 +199,7 @@ def test_video_evidence_archive_action(client, db):
 
 
 def test_video_evidence_upload_multipart(client, auth_user, test_location):
-    """
-    Validates traditional multipart/form-data upload for isolated edge nodes.
-    """
+    """Validates traditional multipart/form-data upload for isolated edge nodes."""
     client.force_login(auth_user)
     dummy_file = SimpleUploadedFile("direct_evidence.mp4", b"BINARY_MP4_DIRECT_BYTES", content_type="video/mp4")
 
@@ -291,9 +297,10 @@ def test_video_evidence_corruption_auto_fallback_to_reference(client, db):
 
         assert response.status_code == 200
         assert response["X-Evidence-Source"] == "edge-fallback"
-        content = b"".join(response.streaming_content)
+        content = _read_stream(response)
         assert content == b"REMOTE_FALLBACK_VIDEO_STREAM"
         mock_get.assert_called_once()
+        mock_resp.close.assert_called_once()
 
 
 def test_video_evidence_forced_repair_from_reference(client, db):
@@ -320,7 +327,8 @@ def test_video_evidence_forced_repair_from_reference(client, db):
     repaired_bytes = b"FRESH_VERIFIED_MP4_STREAM_CONTENT_9999"
     mock_resp = MagicMock()
     mock_resp.status_code = 200
-    mock_resp.content = repaired_bytes
+    mock_resp.headers = {"Content-Length": str(len(repaired_bytes))}
+    mock_resp.iter_content.return_value = [repaired_bytes]
 
     with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp):
         resp_forced = client.post(f"{url}?force=true")

@@ -1,6 +1,7 @@
 import json
 import uuid
 from unittest.mock import patch
+from asgiref.sync import async_to_sync
 from django.urls import reverse
 from django.utils import timezone
 
@@ -13,6 +14,13 @@ from intelligent_tracker_hub.models import (
     SecurityAuditLog,
 )
 from intelligent_tracker_hub.security import calculate_hmac_signature
+
+
+def _read_stream(response) -> bytes:
+    async def _collect():
+        return b"".join([chunk async for chunk in response])
+
+    return async_to_sync(_collect)()
 
 
 def test_camera_model_creation_and_properties(db, test_location):
@@ -154,8 +162,8 @@ def test_live_stream_proxy_synthetic_stream(client, db):
     assert response["X-Camera-ID"] == "cam-synth-01"
     assert response["X-Stream-Source"] == "synthetic-mock"
 
-    # Verify frame content contains JPEG markers
-    content = b"".join(response.streaming_content)
+    # Verify frame content contains JPEG markers via async streaming
+    content = _read_stream(response)
     assert b"--frame\r\n" in content
     assert b"Content-Type: image/jpeg\r\n" in content
     assert b"\xff\xd8" in content  # Standard JPEG Start of Image (SOI) marker
@@ -177,7 +185,7 @@ def test_live_stream_proxy_fallback_on_unreachable_edge(client, db):
     with patch("intelligent_tracker_hub.api_views.requests.get", side_effect=Exception("Connection timed out")):
         response = client.get(f"{url}?single_frame=1")
         assert response.status_code == 200
-        content = b"".join(response.streaming_content)
+        content = _read_stream(response)
         assert b"--frame\r\n" in content
         assert b"\xff\xd8" in content
 
