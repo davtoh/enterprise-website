@@ -117,18 +117,14 @@ def verify_timestamped_hmac(
     tolerance_seconds: int | None = None,
 ) -> bool:
     """
-    Validate HMAC-SHA256 signature with optional X-Tracker-Timestamp replay protection.
-    Omitting timestamp_header preserves backwards compatibility with body-only signatures.
+    Validate canonical '<timestamp>.<body>' HMAC-SHA256 signature with replay protection.
+    Fails closed when the secret, signature, or timestamp is missing, invalid, or expired.
     """
     ts_clean = (timestamp_header or "").strip()
-    if not ts_clean:
-        return verify_hmac_signature(payload_bytes, signature_header, secret=secret)
-    if not is_timestamp_within_window(ts_clean, tolerance_seconds=tolerance_seconds):
+    if not ts_clean or not is_timestamp_within_window(ts_clean, tolerance_seconds=tolerance_seconds):
         return False
     canonical = f"{ts_clean}.".encode("utf-8") + payload_bytes
-    return verify_hmac_signature(
-        canonical, signature_header, secret=secret
-    ) or verify_hmac_signature(payload_bytes, signature_header, secret=secret)
+    return verify_hmac_signature(canonical, signature_header, secret=secret)
 
 
 class WebhookDispatcher:

@@ -20,7 +20,7 @@ from intelligent_tracker_hub.models import (
     VerificationMethod,
     VisitorAccessLog,
 )
-from intelligent_tracker_hub.security import calculate_hmac_signature
+from intelligent_tracker_hub.security import WebhookDispatcher
 from task_runner.models import TaskJob
 from video_gallery.models import VideoGallery, VideoItem
 
@@ -76,19 +76,19 @@ def test_camera_viewset_permissions_and_hmac_heartbeat(client, auth_user, non_st
 
     # HMAC edge heartbeat still works without session auth
     client.logout()
-    raw_body = json.dumps({
+    raw_body, headers = WebhookDispatcher().sign_payload({
         "camera_id": "cam-perm-hmac",
         "name": "HMAC Cam",
         "status": "ONLINE",
         "site_code": test_location.code,
-    }).encode("utf-8")
-    sig = calculate_hmac_signature(raw_body)
+    })
     hb_url = reverse("intelligent_tracker_api:camera_heartbeat")
     hb_resp = client.post(
         hb_url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=f"sha256={sig}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert hb_resp.status_code == 200
 
@@ -124,21 +124,21 @@ def test_visitor_access_viewset_permissions_and_hmac_ingest(
 
     # HMAC edge access ingest still works without session auth
     client.logout()
-    raw_body = json.dumps({
+    raw_body, headers = WebhookDispatcher().sign_payload({
         "site_id": test_location.id,
         "camera_id": "cam-gate-hmac",
         "contact_id": test_contacts[0].id,
         "direction": "ENTRY",
         "verification_method": "face",
         "access_granted": True,
-    }).encode("utf-8")
-    sig = calculate_hmac_signature(raw_body)
+    })
     ingest_url = reverse("intelligent_tracker_api:security_access")
     ingest_resp = client.post(
         ingest_url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert ingest_resp.status_code == 201
 

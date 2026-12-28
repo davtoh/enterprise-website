@@ -12,13 +12,14 @@ import tarfile
 import tempfile
 from typing import Iterator, Optional, Union
 from urllib.error import URLError
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import urllib.request
 import zipfile
 
 DEFAULT_GIT_BRANCH = "main"
 _REQUIRED_MARKERS = ("manage.py", "enterprise_website", "plugin_registry")
 _DOWNLOAD_CHUNK_SIZE = 65536
+_MAX_REDIRECTS = 5
 _ZIP_SYMLINK_MODE = 0o120000
 _UNIX_FILE_TYPE_MASK = 0o170000
 _BLOCKED_HOSTNAMES = frozenset({"localhost", "localhost.localdomain", "metadata.google.internal", "metadata"})
@@ -109,26 +110,50 @@ def _validate_https_url(url: str, label: str = "Template URL") -> None:
 
 
 def _validate_git_url(url: str) -> None:
-    """Validate git remote URL, rejecting insecure or arbitrary transport schemes."""
+    """Validate git remote URL, rejecting insecure schemes and non-public SSRF targets."""
     cleaned = url.strip()
-    if not cleaned or cleaned.startswith("ext::"):
+    if not cleaned or cleaned.startswith(("-", "ext::")):
         raise TemplateFetchError(f"Unsupported git URL {url!r}.")
     if cleaned.startswith("git@") and ":" in cleaned:
+        host_part = cleaned.split("@", 1)[1].split(":", 1)[0].strip()
+        _validate_public_host(host_part, 22, label="Git URL")
         return
     parsed = urlparse(cleaned)
-    if parsed.scheme.lower() not in ("https", "ssh") or not parsed.netloc:
+    scheme = parsed.scheme.lower()
+    if scheme not in ("https", "ssh") or not parsed.netloc or not parsed.hostname:
         raise TemplateFetchError(f"Git URL must use https://, ssh://, or git@host:repo, got {url!r}.")
+    if scheme == "https" and (parsed.username or parsed.password):
+        raise TemplateFetchError(f"Git URL must not embed credentials, got {url!r}.")
+    default_port = 443 if scheme == "https" else 22
+    _validate_public_host(parsed.hostname, parsed.port or default_port, label="Git URL")
+
+
+class _SafeHTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validate every redirect hop against HTTPS and SSRF rules before connecting."""
+
+    def __init__(self, max_redirects: int = _MAX_REDIRECTS):
+        super().__init__()
+        self.max_redirects = max_redirects
+        self._redirect_count = 0
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self._redirect_count += 1
+        if self._redirect_count > self.max_redirects:
+            raise TemplateFetchError(
+                f"Too many redirects while downloading template archive (max {self.max_redirects})."
+            )
+        absolute_url = urljoin(req.full_url, newurl)
+        _validate_https_url(absolute_url, label="Template archive redirect URL")
+        return super().redirect_request(req, fp, code, msg, headers, absolute_url)
 
 
 def _download_archive(url: str, dest_file: Path, expected_sha256: Optional[str]) -> None:
-    """Download a remote archive over HTTPS and verify optional SHA-256 checksum."""
+    """Download a remote archive over HTTPS with pre-connect redirect validation and SHA-256 check."""
     _validate_https_url(url, label="Template archive URL")
+    opener = urllib.request.build_opener(_SafeHTTPSRedirectHandler())
     hasher = hashlib.sha256()
     try:
-        with urllib.request.urlopen(url, timeout=60) as response, dest_file.open("wb") as out:
-            final_url = response.geturl()
-            if isinstance(final_url, str) and final_url and final_url != url:
-                _validate_https_url(final_url, label="Template archive redirect URL")
+        with opener.open(url, timeout=60) as response, dest_file.open("wb") as out:
             while True:
                 chunk = response.read(_DOWNLOAD_CHUNK_SIZE)
                 if not chunk:
@@ -197,11 +222,13 @@ def _extract_archive(archive_path: Path, extract_dir: Path, source_url: str) -> 
 def _clone_git_repo(git_url: str, branch: str, clone_dir: Path) -> Path:
     """Perform a shallow `git clone --depth 1` into `clone_dir` and return template root."""
     _validate_git_url(git_url)
+    if branch.startswith("-"):
+        raise TemplateFetchError(f"Invalid git branch name {branch!r}.")
     git_bin = shutil.which("git")
     if not git_bin:
         raise TemplateFetchError("`git` executable not found on PATH; pass --template-dir or --template-url instead.")
     result = subprocess.run(
-        [git_bin, "clone", "--depth", "1", "--branch", branch, git_url, str(clone_dir)],
+        [git_bin, "clone", "--depth", "1", "--branch", branch, "--", git_url, str(clone_dir)],
         capture_output=True,
         text=True,
         check=False,

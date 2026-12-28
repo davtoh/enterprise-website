@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from video_gallery.models import VideoItem
+from ._ssrf import is_redirect_status, is_safe_outbound_url
 
 logger = logging.getLogger(__name__)
 
@@ -148,16 +149,18 @@ def _build_edge_response(edge_resp, is_corruption_fallback: bool) -> StreamingHt
 
 
 def _stream_remote_edge(request, remote_url: str, is_corruption_fallback: bool):
-    """Proxy video stream from remote edge URL with range forwarding."""
-    if not remote_url or not (remote_url.startswith("http://") or remote_url.startswith("https://")):
+    """Proxy video stream from SSRF-safe remote edge URL without following redirects."""
+    if not remote_url or not is_safe_outbound_url(remote_url):
         return Response(
-            {"error": "Video has no accessible remote stream URL or local archive."},
-            status=status.HTTP_404_NOT_FOUND,
+            {"error": "Video has no accessible or permitted remote stream URL or local archive."},
+            status=status.HTTP_403_FORBIDDEN if remote_url else status.HTTP_404_NOT_FOUND,
         )
     range_header = request.headers.get("Range") or request.META.get("HTTP_RANGE", "")
     headers = {"Range": range_header} if range_header else {}
     try:
-        edge_resp = requests.get(remote_url, headers=headers, stream=True, timeout=(5, 30))
+        edge_resp = requests.get(
+            remote_url, headers=headers, stream=True, timeout=(5, 30), allow_redirects=False
+        )
     except (requests.ConnectionError, requests.Timeout, requests.RequestException) as err:
         return Response(
             {
@@ -167,6 +170,12 @@ def _stream_remote_edge(request, remote_url: str, is_corruption_fallback: bool):
                 "local_damaged": is_corruption_fallback,
             },
             status=status.HTTP_502_BAD_GATEWAY,
+        )
+    if is_redirect_status(edge_resp.status_code):
+        edge_resp.close()
+        return Response(
+            {"error": "Redirects are not permitted for remote edge video streams."},
+            status=status.HTTP_403_FORBIDDEN,
         )
     return _build_edge_response(edge_resp, is_corruption_fallback)
 
@@ -184,16 +193,23 @@ def _oversized_archive_response(remote_url: str, max_bytes: int) -> Response:
 
 
 def _download_remote_video(remote_url: str, max_bytes: int | None = None) -> tuple[bytes | None, Response | None]:
-    """Stream and validate remote video bytes for cloud vault archival with a hard size cap."""
-    if not remote_url or not (remote_url.startswith("http://") or remote_url.startswith("https://")):
+    """Stream and validate remote video bytes for cloud vault archival without following redirects."""
+    if not remote_url or not is_safe_outbound_url(remote_url):
         return None, Response(
-            {"error": "Video has no remote source URL to archive or repair from."},
+            {"error": "Video has no accessible or permitted remote source URL to archive or repair from."},
             status=status.HTTP_400_BAD_REQUEST,
         )
     limit = _get_max_archive_bytes() if max_bytes is None else max_bytes
     buffer = bytearray()
     try:
-        with closing(requests.get(remote_url, stream=True, timeout=(5, 60))) as remote_resp:
+        with closing(
+            requests.get(remote_url, stream=True, timeout=(5, 60), allow_redirects=False)
+        ) as remote_resp:
+            if is_redirect_status(remote_resp.status_code):
+                return None, Response(
+                    {"error": "Redirects are not permitted for remote video archival.", "source_url": remote_url},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             remote_resp.raise_for_status()
             declared_length = remote_resp.headers.get("Content-Length")
             if isinstance(declared_length, (str, bytes)) and declared_length.isdigit() and int(declared_length) > limit:

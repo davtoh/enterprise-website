@@ -16,7 +16,7 @@ from intelligent_tracker_hub.models import (
     VerificationMethod,
 )
 from intelligent_tracker_hub.security import (
-    calculate_hmac_signature,
+    WebhookDispatcher,
     get_tracker_secret_key,
 )
 
@@ -110,13 +110,14 @@ def test_whitelist_delta_sync_api_unauthorized(client):
 
 def test_whitelist_delta_sync_api_success_and_etag(client, test_contacts, test_location):
     url = reverse("intelligent_tracker_api:security_whitelist")
-    secret = get_tracker_secret_key()
-    sig = calculate_hmac_signature(b"", secret=secret)
+    query = f"site_id={test_location.id}"
+    _, headers = WebhookDispatcher(secret_key=get_tracker_secret_key()).sign_payload(query)
 
     # 1. Initial full fetch
     resp = client.get(
-        f"{url}?site_id={test_location.id}",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        f"{url}?{query}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 200
     data = resp.json()
@@ -130,8 +131,9 @@ def test_whitelist_delta_sync_api_success_and_etag(client, test_contacts, test_l
 
     # 2. Re-request with matching If-None-Match header -> 304 Not Modified
     resp_304 = client.get(
-        f"{url}?site_id={test_location.id}",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        f"{url}?{query}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
         HTTP_IF_NONE_MATCH=etag,
     )
     assert resp_304.status_code == 304
@@ -140,12 +142,13 @@ def test_whitelist_delta_sync_api_success_and_etag(client, test_contacts, test_l
 
 def test_whitelist_delta_sync_api_filters_expired_passes_and_marks_banned(client, test_contacts, test_location):
     url = reverse("intelligent_tracker_api:security_whitelist")
-    secret = get_tracker_secret_key()
-    sig = calculate_hmac_signature(b"", secret=secret)
+    query = f"site_id={test_location.id}"
+    _, headers = WebhookDispatcher(secret_key=get_tracker_secret_key()).sign_payload(query)
 
     resp = client.get(
-        f"{url}?site_id={test_location.id}",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        f"{url}?{query}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 200
     data = resp.json()
@@ -173,8 +176,7 @@ def test_whitelist_delta_sync_api_filters_expired_passes_and_marks_banned(client
 
 def test_whitelist_delta_sync_api_since_parameter(client, test_contacts, test_location):
     url = reverse("intelligent_tracker_api:security_whitelist")
-    secret = get_tracker_secret_key()
-    sig = calculate_hmac_signature(b"", secret=secret)
+    dispatcher = WebhookDispatcher(secret_key=get_tracker_secret_key())
 
     time.sleep(0.02)
     cutoff = timezone.now()
@@ -186,9 +188,12 @@ def test_whitelist_delta_sync_api_since_parameter(client, test_contacts, test_lo
     c1.save()
 
     encoded_since = urllib.parse.quote(cutoff.isoformat())
+    query = f"since={encoded_since}"
+    _, headers = dispatcher.sign_payload(query)
     resp = client.get(
-        f"{url}?since={encoded_since}",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        f"{url}?{query}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 200
     data = resp.json()

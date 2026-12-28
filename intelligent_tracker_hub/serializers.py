@@ -1,5 +1,30 @@
+import os
+from pathlib import Path
 import uuid
 from rest_framework import serializers
+
+ALLOWED_VIDEO_EXTENSIONS = frozenset({".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv"})
+ALLOWED_VIDEO_CONTENT_TYPES = frozenset({
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+    "video/x-m4v",
+    "video/x-msvideo",
+    "video/x-matroska",
+})
+_DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
+
+def _get_max_upload_bytes() -> int:
+    """Resolve multipart video upload byte cap from TRACKER_MAX_VIDEO_ARCHIVE_BYTES."""
+    raw = os.getenv("TRACKER_MAX_VIDEO_ARCHIVE_BYTES", "").strip()
+    if not raw:
+        return _DEFAULT_MAX_UPLOAD_BYTES
+    try:
+        parsed = int(raw)
+        return parsed if parsed > 0 else _DEFAULT_MAX_UPLOAD_BYTES
+    except ValueError:
+        return _DEFAULT_MAX_UPLOAD_BYTES
 from .models import (
     SecurityEvent,
     SecurityEventType,
@@ -119,6 +144,30 @@ class VideoEvidenceUploadSerializer(serializers.Serializer):
     site_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     camera_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
     thumbnail_base64 = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+    def validate_file(self, value):
+        filename = (getattr(value, "name", "") or "").strip()
+        if not filename or "\x00" in filename:
+            raise serializers.ValidationError("Invalid uploaded filename.")
+        ext = Path(filename).suffix.lower()
+        if ext not in ALLOWED_VIDEO_EXTENSIONS:
+            allowed = ", ".join(sorted(ALLOWED_VIDEO_EXTENSIONS))
+            raise serializers.ValidationError(f"Unsupported video extension {ext!r}. Allowed: {allowed}.")
+        content_type = (getattr(value, "content_type", "") or "").split(";", 1)[0].strip().lower()
+        if not content_type or content_type not in ALLOWED_VIDEO_CONTENT_TYPES:
+            allowed_ct = ", ".join(sorted(ALLOWED_VIDEO_CONTENT_TYPES))
+            raise serializers.ValidationError(
+                f"Unsupported video MIME type {content_type!r}. Allowed: {allowed_ct}."
+            )
+        size = getattr(value, "size", 0) or 0
+        if size <= 0:
+            raise serializers.ValidationError("Uploaded video file must not be empty.")
+        max_bytes = _get_max_upload_bytes()
+        if size > max_bytes:
+            raise serializers.ValidationError(
+                f"Uploaded video exceeds maximum allowed size ({max_bytes} bytes)."
+            )
+        return value
 
 
 class SecurityAuditLogSerializer(serializers.ModelSerializer):

@@ -1,4 +1,4 @@
-import hmac
+import hashlib
 import json
 import logging
 
@@ -15,10 +15,7 @@ from ..serializers import (
     VideoEvidenceRegisterSerializer,
     VideoEvidenceUploadSerializer,
 )
-from ..security import (
-    calculate_hmac_signature,
-    get_tracker_secret_key,
-)
+from ..security import verify_timestamped_hmac
 from ._helpers import (
     decode_base64_image,
     get_signature_header,
@@ -107,26 +104,40 @@ def _verify_register_hmac(request, signature_header: str) -> Response | None:
     )
 
 
+def _compute_upload_hmac_payload(request) -> bytes:
+    """Compute canonical '<event_id>:<title>:<file_sha256>' signing payload for multipart uploads."""
+    uploaded = request.FILES.get("file")
+    if uploaded is None:
+        return b""
+    hasher = hashlib.sha256()
+    for chunk in uploaded.chunks():
+        hasher.update(chunk)
+    uploaded.seek(0)
+    event_id = request.POST.get("event_id", "").strip()
+    title = request.POST.get("title", "").strip()
+    return f"{event_id}:{title}:{hasher.hexdigest()}".encode("utf-8")
+
+
 def _authenticate_upload_request(request, signature_header: str) -> Response | None:
-    """Verify authenticated session or multipart upload HMAC signature."""
-    if request.user.is_authenticated:
+    """Verify staff session auth or canonical timestamped HMAC signature for video uploads."""
+    if request.user.is_authenticated and request.user.is_staff:
         return None
-    if not signature_header:
+    timestamp_header = get_timestamp_header(request)
+    if not signature_header or not timestamp_header:
+        if request.user.is_authenticated:
+            return Response(
+                {"error": "Forbidden", "detail": "Staff privileges required to upload video evidence."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         return Response(
-            {"error": "Unauthorized", "detail": "Authentication or signature required."},
+            {"error": "Unauthorized", "detail": "Staff authentication or timestamped HMAC signature required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    expected_key = get_tracker_secret_key()
-    candidates = (
-        calculate_hmac_signature(request.POST.get("event_id", "").encode("utf-8")),
-        calculate_hmac_signature(request.POST.get("title", "").encode("utf-8")),
-        calculate_hmac_signature(b"video_upload"),
-        expected_key,
-    )
-    if any(hmac.compare_digest(signature_header, sig) for sig in candidates):
+    payload = _compute_upload_hmac_payload(request)
+    if payload and verify_timestamped_hmac(payload, signature_header, timestamp_header=timestamp_header):
         return None
     return Response(
-        {"error": "Unauthorized", "detail": "Invalid signature."},
+        {"error": "Unauthorized", "detail": "Invalid or expired HMAC signature."},
         status=status.HTTP_401_UNAUTHORIZED,
     )
 

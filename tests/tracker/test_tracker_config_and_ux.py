@@ -145,7 +145,9 @@ def test_live_telemetry_fallback_reason_reporting(client, auth_user):
         with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=mock_err) as mock_get:
             r_down = client.get(url_blank)
         mock_get.assert_called_once_with(
-            "http://tracker.example.invalid:8000/api/cameras/cam-fb-blank/telemetry", timeout=1.5
+            "http://tracker.example.invalid:8000/api/cameras/cam-fb-blank/telemetry",
+            timeout=1.5,
+            allow_redirects=False,
         )
         assert r_down.json()["fallback_reason"] == "edge-unreachable"
         assert r_down.json()["edge_reachable"] is False

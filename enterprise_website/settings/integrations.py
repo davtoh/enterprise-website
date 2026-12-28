@@ -125,9 +125,16 @@ INTELLIGENT_TRACKER_BASE_URL = os.getenv(
     "",
 ).strip().rstrip("/")
 # Always set INTELLIGENT_TRACKER_SECRET_KEY via environment or keys.json in production.
-# intelligent_tracker_hub.security.get_tracker_secret_key() fails closed to "" if unset.
+# Fails closed to "" when unset so HMAC verification rejects unsigned/misconfigured requests.
 INTELLIGENT_TRACKER_SECRET_KEY = os.getenv(
     "INTELLIGENT_TRACKER_SECRET_KEY",
-    KEYS.get("INTELLIGENT_TRACKER_SECRET_KEY", "tracker-secret-key-change-in-production-hmac-sha256"),
-)
+    KEYS.get("INTELLIGENT_TRACKER_SECRET_KEY", ""),
+).strip()
+# Optional comma-separated allowlist of trusted private/LAN edge tracker hosts, IPs, or CIDRs
+# (e.g. "192.168.10.20,10.0.0.0/24,edge.local"). Metadata endpoints remain blocked unconditionally.
+INTELLIGENT_TRACKER_ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("INTELLIGENT_TRACKER_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
 

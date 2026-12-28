@@ -121,8 +121,8 @@ _END_OF_STREAM = object()
 
 
 def _open_edge_stream(stream_url: str):
-    """Open a streaming HTTP GET connection to an edge MJPEG endpoint."""
-    return requests.get(stream_url, stream=True, timeout=3)
+    """Open a streaming HTTP GET connection to an edge MJPEG endpoint without following redirects."""
+    return requests.get(stream_url, stream=True, timeout=3, allow_redirects=False)
 
 
 async def _yield_upstream_mjpeg(response, max_frames: int = None):
@@ -178,7 +178,9 @@ def _fetch_edge_camera_telemetry(camera: Camera | None, now, stream_url: str | N
     if not telemetry_url:
         return None
     try:
-        with closing(requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT)) as response:
+        with closing(
+            requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT, allow_redirects=False)
+        ) as response:
             if response.status_code != 200:
                 logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
                 return None

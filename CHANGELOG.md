@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-28] security: Step 1 M2: Fail-Closed HMAC, Upload Validation & Outbound SSRF Defense
+- **Type**: security
+- **Summary**: Removed hardcoded INTELLIGENT_TRACKER_SECRET_KEY fallback; enforced canonical X-Tracker-Timestamp HMAC across all edge endpoints (removing dead request.user branches, raw shared-secret, and empty-body fallbacks); extracted shared intelligent_tracker_hub/api/_ssrf.py with INTELLIGENT_TRACKER_ALLOWED_HOSTS opt-in (blocking loopback, RFC1918, link-local, metadata, IPv4-mapped IPv6, DNS rebinds, and port mismatches); enforced allow_redirects=False and 3xx rejection in streaming and video archival; restricted video uploads to staff or digest-bound timestamped HMAC with extension/MIME/size validation; upgraded create_enterprise_site/fetcher.py to pre-connect _SafeHTTPSRedirectHandler and hardened git URL validation.
+- **Files** (23):
+  - `create_enterprise_site/fetcher.py`
+  - `enterprise_website/settings/integrations.py`
+  - `intelligent_tracker_hub/api/_telemetry.py`
+  - `intelligent_tracker_hub/api/access_control.py`
+  - `intelligent_tracker_hub/api/cameras.py`
+  - `intelligent_tracker_hub/api/streaming.py`
+  - `intelligent_tracker_hub/api/video_evidence.py`
+  - `intelligent_tracker_hub/api/video_streaming.py`
+  - ... (+15 more)
+- **Verification**: pytest tests/tracker/test_ssrf_and_hmac_hardening.py tests/tracker/test_security_events.py tests/test_create_enterprise_site_cli.py -v (74 passed)
+
 ## [2026-12-26] feat: Complete Step 3: Media Referrer-Policy, Tracker Retry UX, and Dead-Model Hygiene
 - **Type**: feat
 - **Summary**: Updated intelligent_tracker_hub dashboard partials with dynamic LIVE/SIM/DEGRADED status banner, Retry Live Feed controls, and i18n labels without ?mock=1 onerror lock-in; extracted tracker status JS partial under 350L; aligned INTELLIGENT_TRACKER_SECRET_KEY and optional INTELLIGENT_TRACKER_BASE_URL across integration guide, .env.example, and docker-compose.yml (empty defaults); removed unused LayoutLanguages model/form with migration 0002_delete_layoutlanguages; resolved OBS-007 and OBS-008.
@@ -128,18 +143,3 @@
   - `create_enterprise_site/cli.py`
   - `pyproject.toml`
 - **Verification**: .venv/Scripts/python.exe -m pytest tests/test_create_enterprise_site_cli.py tests/test_create_site.py tests/test_create_site_command.py
-
-## [2026-11-19] feat: Milestone 18.1: Pure-Stdlib Scaffolding Engine, Shared CLI Runner & Template Fetcher
-- **Type**: feat
-- **Summary**: Decoupled Django imports from plugin_registry.scaffolding, extracted shared cli_runner.py, and added create_enterprise_site/fetcher.py with SHA-256 and Zip-Slip/Tar-Slip protection.
-- **Files** (10):
-  - `.TODO/create_enterprise_site_pip_cli.md`
-  - `AGENTS.md`
-  - `plugin_registry/__init__.py`
-  - `plugin_registry/management/commands/create_site.py`
-  - `plugin_registry/scaffolding/__init__.py`
-  - `plugin_registry/scaffolding/generator.py`
-  - `plugin_registry/scaffolding/manifest.py`
-  - `create_enterprise_site/`
-  - ... (+2 more)
-- **Verification**: pytest tests/test_create_enterprise_site_cli.py tests/test_create_site.py tests/test_create_site_command.py

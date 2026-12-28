@@ -4,6 +4,7 @@ from unittest.mock import patch, MagicMock
 from asgiref.sync import async_to_sync
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 
 from intelligent_tracker_hub.models import (
@@ -12,7 +13,7 @@ from intelligent_tracker_hub.models import (
     SecuritySeverity,
     SecurityAuditLog,
 )
-from intelligent_tracker_hub.security import calculate_hmac_signature
+from intelligent_tracker_hub.security import WebhookDispatcher
 from video_gallery.models import VideoGallery, VideoItem
 from .conftest import SAMPLE_PNG_BASE64
 
@@ -56,14 +57,15 @@ def test_video_evidence_zero_copy_register(client, test_location):
         severity=SecuritySeverity.HIGH,
     )
     raw_json = _zero_copy_payload(event, test_location.code)
-    signature = calculate_hmac_signature(raw_json)
+    _, headers = WebhookDispatcher().sign_payload(raw_json)
 
     url = reverse("intelligent_tracker_api:video_gallery_register")
     response = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=signature,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert response.status_code == 201
@@ -129,7 +131,10 @@ def test_video_evidence_stream_gateway_remote_proxy(client, db):
     }
     mock_resp.iter_content.return_value = [b"STREAMED_CHUNK_A", b"STREAMED_CHUNK_B"]
 
-    with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp) as mock_get:
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.1.50"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp) as mock_get,
+    ):
         url = reverse("intelligent_tracker_api:video_gallery_stream", kwargs={"video_id": item.id})
         response = client.get(url, HTTP_RANGE="bytes=0-15")
 
@@ -184,7 +189,10 @@ def test_video_evidence_archive_action(client, auth_user, db):
     mock_resp.headers = {"Content-Length": "31"}
     mock_resp.iter_content.return_value = [b"FROZEN_MP4_EVIDENCE_BYTES_12345"]
 
-    with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp):
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.1.50"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp),
+    ):
         url = reverse("intelligent_tracker_api:video_gallery_archive", kwargs={"video_id": item.id})
         response = client.post(url)
         assert response.status_code == 200
@@ -292,7 +300,10 @@ def test_video_evidence_corruption_auto_fallback_to_reference(client, db):
     }
     mock_resp.iter_content.return_value = [b"REMOTE_FALLBACK_VIDEO_STREAM"]
 
-    with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp) as mock_get:
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.1.150"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp) as mock_get,
+    ):
         url = reverse("intelligent_tracker_api:video_gallery_stream", kwargs={"video_id": item.id})
         response = client.get(url)
 
@@ -332,7 +343,10 @@ def test_video_evidence_forced_repair_from_reference(client, auth_user, db):
     mock_resp.headers = {"Content-Length": str(len(repaired_bytes))}
     mock_resp.iter_content.return_value = [repaired_bytes]
 
-    with patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp):
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.1.150"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", return_value=mock_resp),
+    ):
         resp_forced = client.post(f"{url}?force=true")
         assert resp_forced.status_code == 200
         data = resp_forced.json()

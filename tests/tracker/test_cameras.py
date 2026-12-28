@@ -2,6 +2,7 @@ import json
 import uuid
 from unittest.mock import patch
 from asgiref.sync import async_to_sync
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -13,7 +14,7 @@ from intelligent_tracker_hub.models import (
     SecuritySeverity,
     SecurityAuditLog,
 )
-from intelligent_tracker_hub.security import calculate_hmac_signature
+from intelligent_tracker_hub.security import WebhookDispatcher
 
 
 def _read_stream(response) -> bytes:
@@ -82,15 +83,15 @@ def test_camera_heartbeat_api_hmac_success(client, db, test_location):
         "site_code": test_location.code,
         "metadata": {"gpu_temp": 52.4, "dropped_frames": 0},
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    signature = calculate_hmac_signature(raw_json)
+    raw_json, headers = WebhookDispatcher().sign_payload(payload)
 
     url = reverse("intelligent_tracker_api:camera_heartbeat")
     response = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=f"sha256={signature}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert response.status_code == 200
@@ -183,8 +184,11 @@ def test_live_stream_proxy_fallback_on_unreachable_edge(client, auth_user):
     )
 
     url = reverse("intelligent_tracker_api:camera_stream_live", kwargs={"camera_id": "cam-failing-01"})
-    # Mock requests.get raising connection error
-    with patch("intelligent_tracker_hub.api_views.requests.get", side_effect=Exception("Connection timed out")):
+    # Mock requests.get raising connection error with LAN host explicitly allowlisted
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["10.254.254.254"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", side_effect=Exception("Connection timed out")),
+    ):
         response = client.get(f"{url}?single_frame=1")
         assert response.status_code == 200
         content = _read_stream(response)

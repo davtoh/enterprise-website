@@ -1,31 +1,29 @@
 """Pure telemetry normalization, URL safety, and synthetic fallback helpers."""
 
-import ipaddress
 import math
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from django.conf import settings
 
 from ..models import Camera, SecurityEvent
+from ._ssrf import _BLOCKED_METADATA_HOSTS, _MOCK_SCHEMES, is_safe_outbound_url
 
-_BLOCKED_METADATA_HOSTS = {"metadata.google.internal", "metadata"}
-_MOCK_SCHEMES = ("mock://", "simulated://")
+__all__ = [
+    "_BLOCKED_METADATA_HOSTS",
+    "is_remote_edge_url",
+    "get_tracker_base_url",
+    "resolve_camera_stream_url",
+    "build_tracker_status_summary",
+    "build_edge_telemetry_url",
+    "normalize_edge_track",
+    "normalize_edge_telemetry",
+    "build_synthetic_telemetry",
+]
 
 
 def is_remote_edge_url(stream_url: str) -> bool:
-    """Return True when stream_url points to a non-mock HTTP(S) edge endpoint."""
-    if not stream_url or stream_url.startswith(_MOCK_SCHEMES):
-        return False
-    parsed = urlsplit(stream_url)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme not in ("http", "https") or not host or host in _BLOCKED_METADATA_HOSTS:
-        return False
-    try:
-        if ipaddress.ip_address(host).is_link_local:
-            return False
-    except ValueError:
-        pass
-    return True
+    """Return True when stream_url points to an SSRF-safe non-mock HTTP(S) edge endpoint."""
+    return is_safe_outbound_url(stream_url)
 
 
 def get_tracker_base_url() -> str:
