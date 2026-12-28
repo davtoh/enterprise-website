@@ -41,6 +41,18 @@ class TestCreateSiteCommand:
         assert not (target / "docker-compose.yml").exists()
         assert "Next Steps:" in out.getvalue()
 
+        settings_dir = target / "acme_erp_site" / "settings"
+        base_py = (settings_dir / "base.py").read_text(encoding="utf-8")
+        storage_py = (settings_dir / "storage.py").read_text(encoding="utf-8")
+        security_py = (settings_dir / "security.py").read_text(encoding="utf-8")
+        integrations_py = (settings_dir / "integrations.py").read_text(encoding="utf-8")
+        assert "'theme_management.loaders.ThemeTemplateLoader'" in base_py
+        assert "'django.template.context_processors.i18n'" in base_py
+        assert "PRAGMA journal_mode=WAL" in storage_py
+        assert "SECURE_REFERRER_POLICY" in security_py
+        assert "'crm.process_email_sequences'" in integrations_py
+        assert "'erp.check_low_stock_alerts'" in integrations_py
+
         check_res = _run_generated_manage(target, "check")
         assert check_res.returncode == 0, check_res.stderr
 

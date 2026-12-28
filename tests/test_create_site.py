@@ -294,4 +294,40 @@ class TestProjectGenerator:
         with pytest.raises(FileExistsError):
             ProjectGenerator(manifest).generate(target)
 
+    def test_rendered_settings_parity_with_live_project(self):
+        from plugin_registry.scaffolding.settings_renderers import (
+            render_settings_apps,
+            render_settings_base,
+            render_settings_integrations,
+            render_settings_security,
+            render_settings_storage,
+        )
+
+        manifest = SiteManifest(project_name="acme_parity", plugins=["erp"], database="postgres")
+        manifest.validate()
+        apps_py = render_settings_apps(manifest)
+        base_py = render_settings_base(manifest)
+        storage_py = render_settings_storage(manifest)
+        security_py = render_settings_security(manifest)
+        integrations_py = render_settings_integrations(manifest)
+
+        assert '"django.contrib.humanize"' in apps_py
+        assert '"wagtail.contrib.routable_page"' in apps_py
+        assert "'theme_management.loaders.ThemeTemplateLoader'" in base_py
+        assert "theme_management.template_loaders" not in base_py
+        assert "'django.template.context_processors.i18n'" in base_py
+        assert "DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'" in base_py
+        for key in ("ROSETTA_REQUIRES_AUTH", "ROSETTA_STORAGE_CLASS", "ROSETTA_ACCESS_CONTROL_FUNCTION"):
+            assert key in base_py
+        assert "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;" in storage_py
+        assert "'CONN_MAX_AGE': DB_CONN_MAX_AGE" in storage_py
+        assert "X_FRAME_OPTIONS = os.getenv('X_FRAME_OPTIONS', 'DENY')" in security_py
+        assert "SECURE_REFERRER_POLICY = os.getenv('SECURE_REFERRER_POLICY', 'strict-origin-when-cross-origin')" in security_py
+        assert "SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000'))" in security_py
+        assert "SECURE_HSTS_INCLUDE_SUBDOMAINS" in security_py and "SECURE_HSTS_PRELOAD" in security_py
+        assert "'crm.process_email_sequences'" in integrations_py
+        assert "'erp.check_low_stock_alerts'" in integrations_py
+        assert "crm.tasks.process_email_sequences" not in integrations_py
+        assert "erp.tasks.check_low_stock_alerts" not in integrations_py
+
 

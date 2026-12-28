@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.utils.translation import gettext as _
@@ -8,9 +9,30 @@ from .services import ingest_website_contact_submission
 
 def _get_seeded_cms_page(slug: str):
     """Return the live seeded StandardPage for a legacy home slug, if present."""
-    from cms.models import StandardPage
+    if not apps.is_installed("cms"):
+        return None
+    try:
+        from cms.models import StandardPage
+    except ImportError:
+        return None
 
     return StandardPage.objects.live().filter(slug=slug).first()
+
+
+def _get_published_products():
+    """Return active, published ERP products when `erp` is installed and importable."""
+    if not apps.is_installed("erp"):
+        return []
+    try:
+        from erp.models import Product
+    except ImportError:
+        return []
+
+    return list(
+        Product.objects.filter(is_active=True, is_published=True)
+        .select_related("category")
+        .order_by("name")
+    )
 
 
 class HomeView(TemplateView):
@@ -49,16 +71,10 @@ class ProductsView(TemplateView):
     template_name = "home/products.html"
 
     def get_context_data(self, **kwargs):
-        from erp.models import Product
-
         context = super().get_context_data(**kwargs)
         context['title'] = "Products - Enterprise Website"
         context['cms_page'] = _get_seeded_cms_page("products")
-        context['products'] = list(
-            Product.objects.filter(is_active=True, is_published=True)
-            .select_related("category")
-            .order_by("name")
-        )
+        context['products'] = _get_published_products()
         return context
 
 
