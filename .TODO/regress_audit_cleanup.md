@@ -30,3 +30,9 @@
 - [x] **.TODO/regress_audit_cleanup.md**: Land every backlog item above and record evidence.
 
 Verifier: `python -m pytest -q`
+
+## Follow-Up Findings (`step_1_auth_ssrf_and_12factor_hardening` M2)
+
+- [ ] **tests/test_create_enterprise_site_cli.py** (`RA-CROSSED-350-b99734`): Split/trim from 358L back to `<= 350L` (e.g., move fetcher SSRF/redirect tests into a focused `tests/test_create_enterprise_site_fetcher.py`).
+- [ ] **tests/tracker/test_tracker_config_and_ux.py** (`RA-NEW-LONG-FUNCTION-be9b0d`): Trim `test_live_telemetry_fallback_reason_reporting()` from 41L to `<= 40L`.
+- [ ] **tests/tracker/test_video_evidence.py** (`RA-CROSSED-350-b126ba`): Split/trim from 360L back to `<= 350L` (e.g., extract archive/repair tests into a dedicated test file).
