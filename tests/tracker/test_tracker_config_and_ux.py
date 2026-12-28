@@ -113,6 +113,13 @@ def test_stream_proxy_uses_global_base_url_and_mock_param(client, auth_user):
             assert mock_gw.call_args.kwargs["stream_url"] == ""
 
 
+def _mock_telemetry_resp(status_code: int, payload: dict | None = None) -> MagicMock:
+    resp = MagicMock(status_code=status_code)
+    if payload is not None:
+        resp.json.return_value = payload
+    return resp
+
+
 @pytest.mark.django_db
 def test_live_telemetry_fallback_reason_reporting(client, auth_user):
     """Telemetry reports distinct fallback reasons for unconfigured, blocked, mock, and unreachable edges."""
@@ -121,46 +128,33 @@ def test_live_telemetry_fallback_reason_reporting(client, auth_user):
     cam_blocked = Camera.objects.create(
         camera_id="cam-fb-blocked", name="Blocked", stream_url="http://169.254.169.254/latest/"
     )
-
     url_blank = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": cam_blank.camera_id})
     url_blocked = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": cam_blocked.camera_id})
 
     with override_settings(INTELLIGENT_TRACKER_BASE_URL=""):
         r_unconf = client.get(url_blank)
-        assert r_unconf.json()["fallback_reason"] == "unconfigured"
-        assert r_unconf.json()["edge_reachable"] is False
-        assert r_unconf["X-Stream-Source"] == "synthetic-mock"
-        assert r_unconf["X-Stream-Fallback"] == "unconfigured"
+        assert r_unconf.json()["fallback_reason"] == "unconfigured" and r_unconf.json()["edge_reachable"] is False
+        assert r_unconf["X-Stream-Source"] == "synthetic-mock" and r_unconf["X-Stream-Fallback"] == "unconfigured"
 
     with override_settings(INTELLIGENT_TRACKER_BASE_URL="http://tracker.example.invalid:8000"):
         r_blocked = client.get(url_blocked)
-        assert r_blocked.json()["fallback_reason"] == "blocked-url"
-        assert r_blocked["X-Stream-Fallback"] == "blocked-url"
-
+        assert r_blocked.json()["fallback_reason"] == "blocked-url" and r_blocked["X-Stream-Fallback"] == "blocked-url"
         r_mock = client.get(f"{url_blank}?mock=1")
-        assert r_mock.json()["fallback_reason"] == "mock-param"
-        assert r_mock["X-Stream-Fallback"] == "mock-param"
+        assert r_mock.json()["fallback_reason"] == "mock-param" and r_mock["X-Stream-Fallback"] == "mock-param"
 
-        mock_err = MagicMock(status_code=503)
-        with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=mock_err) as mock_get:
+        with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=_mock_telemetry_resp(503)) as mock_get:
             r_down = client.get(url_blank)
         mock_get.assert_called_once_with(
-            "http://tracker.example.invalid:8000/api/cameras/cam-fb-blank/telemetry",
-            timeout=1.5,
-            allow_redirects=False,
+            "http://tracker.example.invalid:8000/api/cameras/cam-fb-blank/telemetry", timeout=1.5, allow_redirects=False
         )
-        assert r_down.json()["fallback_reason"] == "edge-unreachable"
-        assert r_down.json()["edge_reachable"] is False
+        assert r_down.json()["fallback_reason"] == "edge-unreachable" and r_down.json()["edge_reachable"] is False
         assert r_down["X-Stream-Fallback"] == "edge-unreachable"
 
-        mock_ok = MagicMock(status_code=200)
-        mock_ok.json.return_value = {"fps": 30, "active_tracks": []}
+        mock_ok = _mock_telemetry_resp(200, {"fps": 30, "active_tracks": []})
         with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=mock_ok):
             r_live = client.get(url_blank)
-        assert r_live.json()["source"] == "edge-proxy"
-        assert r_live.json()["edge_reachable"] is True
-        assert r_live["X-Stream-Source"] == "edge-proxy"
-        assert "X-Stream-Fallback" not in r_live
+        assert r_live.json()["source"] == "edge-proxy" and r_live.json()["edge_reachable"] is True
+        assert r_live["X-Stream-Source"] == "edge-proxy" and "X-Stream-Fallback" not in r_live
 
 
 @pytest.mark.django_db

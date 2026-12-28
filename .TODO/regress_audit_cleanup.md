@@ -33,6 +33,6 @@ Verifier: `python -m pytest -q`
 
 ## Follow-Up Findings (`step_1_auth_ssrf_and_12factor_hardening` M2)
 
-- [ ] **tests/test_create_enterprise_site_cli.py** (`RA-CROSSED-350-b99734`): Split/trim from 358L back to `<= 350L` (e.g., move fetcher SSRF/redirect tests into a focused `tests/test_create_enterprise_site_fetcher.py`).
-- [ ] **tests/tracker/test_tracker_config_and_ux.py** (`RA-NEW-LONG-FUNCTION-be9b0d`): Trim `test_live_telemetry_fallback_reason_reporting()` from 41L to `<= 40L`.
-- [ ] **tests/tracker/test_video_evidence.py** (`RA-CROSSED-350-b126ba`): Split/trim from 360L back to `<= 350L` (e.g., extract archive/repair tests into a dedicated test file).
+- [x] **tests/test_create_enterprise_site_cli.py** (`RA-CROSSED-350-b99734`): Split `TestTemplateFetcher` and its helpers into `tests/test_create_enterprise_site_fetcher.py` (207L); `tests/test_create_enterprise_site_cli.py` is now 156L (`<= 350L`, all functions `<= 40L`).
+- [x] **tests/tracker/test_tracker_config_and_ux.py** (`RA-NEW-LONG-FUNCTION-be9b0d`): Extracted `_mock_telemetry_resp()` helper and trimmed `test_live_telemetry_fallback_reason_reporting()` from 41L to `<= 40L` (file: 214L, all functions `<= 40L`).
+- [x] **tests/tracker/test_video_evidence.py** (`RA-CROSSED-350-b126ba`): Extracted archive, corruption fallback, and forced repair tests into `tests/tracker/test_video_evidence_archive.py` and updated `tests/test_intelligent_tracker_hub.py` re-exports (`tests/tracker/test_video_evidence.py` is now 236L `<= 350L`; new file has all functions `<= 40L`).
