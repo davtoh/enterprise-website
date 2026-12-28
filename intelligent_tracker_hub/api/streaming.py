@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -26,6 +26,7 @@ from ._telemetry import (
 logger = logging.getLogger(__name__)
 
 _EDGE_TELEMETRY_TIMEOUT = 1.5
+_MAX_PROXY_FRAMES = 600
 
 __all__ = [
     "generate_synthetic_mjpeg_stream",
@@ -201,24 +202,30 @@ def _determine_fallback_reason(camera: Camera | None, mock_requested: bool, stre
     return "edge-unreachable"
 
 
+def _parse_max_frames(request) -> int | None:
+    """Parse and bound optional single_frame / frames query parameters."""
+    if request.GET.get("single_frame") == "1":
+        return 1
+    raw_frames = request.GET.get("frames")
+    if not raw_frames:
+        return None
+    try:
+        return max(1, min(_MAX_PROXY_FRAMES, int(raw_frames)))
+    except ValueError:
+        return None
+
+
 class LiveStreamProxyApiView(APIView):
     """Live Stream Reverse Proxy Gateway for multipart MJPEG streams with synthetic fallback."""
 
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         camera_name = camera.name if camera else camera_id
         stream_url = "" if request.GET.get("mock") else resolve_camera_stream_url(camera)
         fps = camera.fps if camera else 15
-
-        max_frames = 1 if request.GET.get("single_frame") == "1" else None
-        if max_frames is None and request.GET.get("frames"):
-            try:
-                max_frames = int(request.GET.get("frames"))
-            except ValueError:
-                pass
+        max_frames = _parse_max_frames(request)
 
         stream_gen = stream_mjpeg_gateway(
             stream_url=stream_url,
@@ -238,8 +245,7 @@ class LiveStreamProxyApiView(APIView):
 class LiveTelemetryStreamApiView(APIView):
     """Real-time Camera Telemetry API proxying edge nodes with synthetic fallback."""
 
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()

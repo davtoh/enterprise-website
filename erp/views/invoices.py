@@ -1,6 +1,6 @@
 import logging
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from erp.views.base import ERPStaffRequiredMixin
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -19,7 +19,7 @@ from erp.tasks import send_invoice_email
 logger = logging.getLogger(__name__)
 
 
-class InvoiceListView(LoginRequiredMixin, ListView):
+class InvoiceListView(ERPStaffRequiredMixin, ListView):
     model = Invoice
     template_name = "erp/invoice_list.html"
     partial_template_name = "erp/partials/invoice_table.html"
@@ -47,7 +47,7 @@ class InvoiceListView(LoginRequiredMixin, ListView):
         return ctx
 
 
-class InvoiceDetailView(LoginRequiredMixin, DetailView):
+class InvoiceDetailView(ERPStaffRequiredMixin, DetailView):
     model = Invoice
     template_name = "erp/invoice_detail.html"
     context_object_name = "invoice"
@@ -58,7 +58,7 @@ class InvoiceDetailView(LoginRequiredMixin, DetailView):
         return ctx
 
 
-class InvoiceCreateView(LoginRequiredMixin, View):
+class InvoiceCreateView(ERPStaffRequiredMixin, View):
     """Create invoice along with line items via formset."""
 
     def get(self, request):
@@ -86,7 +86,7 @@ class InvoiceCreateView(LoginRequiredMixin, View):
         return render(request, "erp/invoice_form.html", {"form": form, "formset": formset})
 
 
-class InvoiceUpdateView(LoginRequiredMixin, View):
+class InvoiceUpdateView(ERPStaffRequiredMixin, View):
     """Edit invoice and line items."""
 
     def get(self, request, pk):
@@ -111,7 +111,7 @@ class InvoiceUpdateView(LoginRequiredMixin, View):
         return render(request, "erp/invoice_form.html", {"form": form, "formset": formset, "invoice": invoice})
 
 
-class InvoiceDeleteView(LoginRequiredMixin, DeleteView):
+class InvoiceDeleteView(ERPStaffRequiredMixin, DeleteView):
     model = Invoice
     template_name = "erp/confirm_delete.html"
     success_url = reverse_lazy("erp:invoice_list")
@@ -121,7 +121,7 @@ class InvoiceDeleteView(LoginRequiredMixin, DeleteView):
         return super().delete(request, *args, **kwargs)
 
 
-class InvoiceStatusUpdateView(LoginRequiredMixin, View):
+class InvoiceStatusUpdateView(ERPStaffRequiredMixin, View):
     """Quick transition of invoice status (e.g. mark as PAID, CANCELLED, SENT)."""
 
     def post(self, request, pk, new_status):
@@ -137,7 +137,7 @@ class InvoiceStatusUpdateView(LoginRequiredMixin, View):
         return redirect("erp:invoice_detail", pk=invoice.pk)
 
 
-class InvoicePdfDownloadView(LoginRequiredMixin, View):
+class InvoicePdfDownloadView(ERPStaffRequiredMixin, View):
     """Generate and stream or download the PDF invoice."""
 
     def get(self, request, pk):
@@ -152,7 +152,7 @@ class InvoicePdfDownloadView(LoginRequiredMixin, View):
         return response
 
 
-class InvoiceSendEmailView(LoginRequiredMixin, View):
+class InvoiceSendEmailView(ERPStaffRequiredMixin, View):
     """Send invoice PDF as email attachment to the customer."""
 
     def post(self, request, pk):

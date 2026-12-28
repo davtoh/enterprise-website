@@ -197,7 +197,7 @@ class SecurityStatsApiView(APIView):
     Aggregated KPIs and event metrics for security operations center dashboards.
     """
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, *args, **kwargs):
         total_events = SecurityEvent.objects.count()

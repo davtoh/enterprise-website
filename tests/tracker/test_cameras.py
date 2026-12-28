@@ -143,10 +143,11 @@ def test_camera_viewset_list_and_filter(client, auth_user, test_location):
     assert any(c["camera_id"] == "cam-list-02" for c in offline_results)
 
 
-def test_live_stream_proxy_synthetic_stream(client, db):
+def test_live_stream_proxy_synthetic_stream(client, auth_user):
     """
     Validates that LiveStreamProxyApiView returns multipart MJPEG stream with valid JPEG frames.
     """
+    client.force_login(auth_user)
     Camera.objects.create(
         camera_id="cam-synth-01",
         name="Synthetic Feed",
@@ -169,10 +170,11 @@ def test_live_stream_proxy_synthetic_stream(client, db):
     assert b"\xff\xd8" in content  # Standard JPEG Start of Image (SOI) marker
 
 
-def test_live_stream_proxy_fallback_on_unreachable_edge(client, db):
+def test_live_stream_proxy_fallback_on_unreachable_edge(client, auth_user):
     """
     Validates that if edge stream URL fails to connect, gateway gracefully falls back to synthetic stream.
     """
+    client.force_login(auth_user)
     Camera.objects.create(
         camera_id="cam-failing-01",
         name="Failing Edge Cam",
@@ -190,10 +192,11 @@ def test_live_stream_proxy_fallback_on_unreachable_edge(client, db):
         assert b"\xff\xd8" in content
 
 
-def test_live_telemetry_stream_api(client, db, test_location):
+def test_live_telemetry_stream_api(client, auth_user, test_location):
     """
     Validates real-time telemetry API delivering bounding boxes, track labels, and active alert overlays.
     """
+    client.force_login(auth_user)
     camera = Camera.objects.create(
         camera_id="cam-telem-01",
         name="Telemetry Gate Cam",

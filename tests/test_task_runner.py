@@ -267,8 +267,14 @@ class TestTaskRunnerViewsAndTemplateTags:
         bad_url = reverse("task_runner:detail", kwargs={"task_id": "nonexistent-id"})
         assert client.get(bad_url).status_code == 404
 
-    def test_task_status_json_api(self, client, sample_job):
+    def test_task_status_json_api(self, client, staff_user, regular_user, sample_job):
         url = reverse("task_runner:status", kwargs={"task_id": sample_job.task_id})
+        # Anonymous and non-staff callers are rejected with 403
+        assert client.get(url).status_code == 403
+        client.force_login(regular_user)
+        assert client.get(url).status_code == 403
+
+        client.force_login(staff_user)
         res = client.get(url)
         assert res.status_code == 200
         data = res.json()

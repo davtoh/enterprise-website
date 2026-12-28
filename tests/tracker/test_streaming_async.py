@@ -104,8 +104,9 @@ def test_stream_mjpeg_gateway_cancels_without_synthetic_fallback():
 
 
 @pytest.mark.django_db
-def test_live_telemetry_closes_upstream_response(client):
+def test_live_telemetry_closes_upstream_response(client, auth_user):
     """LiveTelemetryStreamApiView closes upstream requests.Response on 200 and non-200."""
+    client.force_login(auth_user)
     Camera.objects.create(
         camera_id="cam-telem-close",
         name="Telem Close Cam",

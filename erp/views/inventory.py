@@ -1,6 +1,6 @@
 import logging
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from erp.views.base import ERPStaffRequiredMixin
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
@@ -14,7 +14,7 @@ from erp.models import StockMovement, StockMovementType
 logger = logging.getLogger(__name__)
 
 
-class StockMovementListView(LoginRequiredMixin, ListView):
+class StockMovementListView(ERPStaffRequiredMixin, ListView):
     model = StockMovement
     template_name = "erp/movement_list.html"
     partial_template_name = "erp/partials/movement_table.html"
@@ -42,7 +42,7 @@ class StockMovementListView(LoginRequiredMixin, ListView):
         return ctx
 
 
-class StockMovementCreateView(LoginRequiredMixin, View):
+class StockMovementCreateView(ERPStaffRequiredMixin, View):
     """Record a stock movement and auto-update inventory on-hand balance."""
 
     def get(self, request):

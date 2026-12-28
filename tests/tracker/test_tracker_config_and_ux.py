@@ -90,8 +90,9 @@ def test_build_tracker_status_summary_modes():
 
 
 @pytest.mark.django_db
-def test_stream_proxy_uses_global_base_url_and_mock_param(client):
+def test_stream_proxy_uses_global_base_url_and_mock_param(client, auth_user):
     """LiveStreamProxyApiView resolves global base URL and honors ?mock=1 override."""
+    client.force_login(auth_user)
     Camera.objects.create(camera_id="cam-global-01", name="Global Cam", stream_url="", status=CameraStatus.ONLINE)
     url = reverse("intelligent_tracker_api:camera_stream_live", kwargs={"camera_id": "cam-global-01"})
 
@@ -113,8 +114,9 @@ def test_stream_proxy_uses_global_base_url_and_mock_param(client):
 
 
 @pytest.mark.django_db
-def test_live_telemetry_fallback_reason_reporting(client):
+def test_live_telemetry_fallback_reason_reporting(client, auth_user):
     """Telemetry reports distinct fallback reasons for unconfigured, blocked, mock, and unreachable edges."""
+    client.force_login(auth_user)
     cam_blank = Camera.objects.create(camera_id="cam-fb-blank", name="Blank", stream_url="")
     cam_blocked = Camera.objects.create(
         camera_id="cam-fb-blocked", name="Blocked", stream_url="http://169.254.169.254/latest/"

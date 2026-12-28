@@ -17,11 +17,11 @@
 
 ## Milestone 1: Lock Down Privilege Escalation, Staff-Zone Views, Live Streams & Plugin API Gating (`AUD-01`, `AUD-03`, `AUD-04`, `AUD-14`)
 
-- [ ] **rest_api/views.py & rest_api/serializers.py**: Make `is_staff` and `is_superuser` read-only on `UserSerializer` and restrict `POST`/delete/privilege mutations in `UserViewSet` to `IsAdminUser`.
-- [ ] **plugin_registry/middleware.py & rest_api/v1_urls.py**: Enforce `AppPlugin.requires_staff` in `PluginGatingMiddleware` for staff-zone routes and gate `intelligent_tracker_hub.api_urls` behind `PluginState` instead of unconditional inclusion.
-- [ ] **crm/views/base.py, erp/views/ & intelligent_tracker_hub/views.py**: Replace `LoginRequiredMixin`-only access with explicit `is_staff` enforcement (`UserPassesTestMixin` / shared staff mixin) across CRM, ERP, and Security Hub views.
-- [ ] **intelligent_tracker_hub/api/streaming.py, intelligent_tracker_hub/api/security_events.py & task_runner/views.py**: Remove `AllowAny` on `LiveStreamProxyApiView` (also bound `?frames=`), `LiveTelemetryStreamApiView`, and `SecurityStatsApiView`; add staff auth to `TaskJobStatusAPIView` and decompose `post()` to <= 40 lines.
-- [ ] **tests/test_audit_auth_hardening.py**: Add tests verifying `UserViewSet` escalation blocking, `is_staff` enforcement across CRM/ERP/SOC/task views, locked-down live stream/stats endpoints, and plugin API gating when disabled.
+- [x] **rest_api/views.py & rest_api/serializers.py**: Make `is_staff` and `is_superuser` read-only on `UserSerializer` and restrict `POST`/delete/privilege mutations in `UserViewSet` to `IsAdminUser`.
+- [x] **plugin_registry/middleware.py & rest_api/v1_urls.py**: Enforce `AppPlugin.requires_staff` in `PluginGatingMiddleware` for staff-zone routes and gate `intelligent_tracker_hub.api_urls` behind `PluginState` instead of unconditional inclusion.
+- [x] **crm/views/base.py, erp/views/ & intelligent_tracker_hub/views.py**: Replace `LoginRequiredMixin`-only access with explicit `is_staff` enforcement (`UserPassesTestMixin` / shared staff mixin) across CRM, ERP, and Security Hub views.
+- [x] **intelligent_tracker_hub/api/streaming.py, intelligent_tracker_hub/api/security_events.py & task_runner/views.py**: Remove `AllowAny` on `LiveStreamProxyApiView` (also bound `?frames=`), `LiveTelemetryStreamApiView`, and `SecurityStatsApiView`; add staff auth to `TaskJobStatusAPIView` and decompose `post()` to <= 40 lines.
+- [x] **tests/test_audit_auth_hardening.py**: Add tests verifying `UserViewSet` escalation blocking, `is_staff` enforcement across CRM/ERP/SOC/task views, locked-down live stream/stats endpoints, and plugin API gating when disabled.
 
 Verifier: `pytest tests/test_audit_auth_hardening.py tests/test_rest_api.py tests/tracker/test_security_api_permissions.py tests/test_task_runner.py -v`
 

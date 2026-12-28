@@ -248,8 +248,9 @@ def _sample_edge_telemetry_payload() -> dict:
 
 
 @pytest.mark.django_db
-def test_live_telemetry_proxies_edge_payload(client, test_location):
+def test_live_telemetry_proxies_edge_payload(client, auth_user, test_location):
     """Proxies and normalizes upstream edge GET /api/cameras/<id>/telemetry payloads."""
+    client.force_login(auth_user)
     hub_models.Camera.objects.create(
         camera_id="cam-e5-edge", name="Edge Rest Cam", site=test_location,
         stream_url="http://192.168.10.20:8000/live/cam-e5-edge/",
@@ -272,8 +273,9 @@ def test_live_telemetry_proxies_edge_payload(client, test_location):
 
 
 @pytest.mark.django_db
-def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, test_location):
+def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, auth_user, test_location):
     """Falls back to synthetic telemetry on upstream timeout or explicit ?mock=1."""
+    client.force_login(auth_user)
     hub_models.Camera.objects.create(
         camera_id="cam-e5-fb",
         name="Fallback Cam",

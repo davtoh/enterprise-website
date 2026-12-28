@@ -1,7 +1,7 @@
 import json
 import uuid
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -100,7 +100,15 @@ def _get_recent_access_logs(site_id_int: int | None) -> list[VisitorAccessLog]:
     return list(qs.order_by("-timestamp")[:10])
 
 
-class SecurityDashboardView(LoginRequiredMixin, TemplateView):
+class SecurityStaffRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Restrict Security Hub views to active staff users."""
+
+    def test_func(self):
+        user = self.request.user
+        return bool(user.is_active and user.is_staff)
+
+
+class SecurityDashboardView(SecurityStaffRequiredMixin, TemplateView):
     """
     Central Security Operations Center (SOC) dashboard.
     Visualizes edge AI spatial security events, multi-camera live video matrix, and telemetry metrics.
@@ -147,7 +155,7 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
         return ctx
 
 
-class SecurityEventDetailView(LoginRequiredMixin, DetailView):
+class SecurityEventDetailView(SecurityStaffRequiredMixin, DetailView):
     """
     Detailed inspection view for an individual spatial security event with evidence snapshot and telemetry metadata.
     """
@@ -164,7 +172,7 @@ class SecurityEventDetailView(LoginRequiredMixin, DetailView):
         return ctx
 
 
-class SecurityEventResolveView(LoginRequiredMixin, View):
+class SecurityEventResolveView(SecurityStaffRequiredMixin, View):
     """
     Operator action to acknowledge and resolve a security event.
     """
@@ -177,7 +185,7 @@ class SecurityEventResolveView(LoginRequiredMixin, View):
         return redirect("intelligent_tracker_hub:event_detail", event_id=event.event_id)
 
 
-class SecurityAuditLogListView(LoginRequiredMixin, ListView):
+class SecurityAuditLogListView(SecurityStaffRequiredMixin, ListView):
     """
     Audit trail view of webhook requests and HMAC signature validation logs.
     """
@@ -232,7 +240,7 @@ def _create_simulated_event(post_data) -> SecurityEvent:
     return event
 
 
-class SecurityMockDispatchView(LoginRequiredMixin, View):
+class SecurityMockDispatchView(SecurityStaffRequiredMixin, View):
     """
     Developer/Operator helper tool to simulate an edge AI vision alert payload locally with HMAC signing.
     """
@@ -284,7 +292,7 @@ def _upsert_camera_from_post(post_data) -> tuple[Camera | None, bool, str]:
     return camera, created, ""
 
 
-class CameraUpsertView(LoginRequiredMixin, View):
+class CameraUpsertView(SecurityStaffRequiredMixin, View):
     """In-page SOC modal handler to register or update an edge camera node."""
 
     def post(self, request):

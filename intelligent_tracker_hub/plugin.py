@@ -23,6 +23,14 @@ class IntelligentTrackerPlugin(AppPlugin):
 
     url_namespace = "intelligent_tracker_hub"
     url_prefix = "security"
+    api_url_prefixes = ["api/v1/security", "api/v1/gallery"]
+
+    @classmethod
+    def get_api_urlpatterns(cls):
+        """Return Intelligent Tracker API URL patterns lazily to avoid AppRegistryNotReady."""
+        from django.urls import include, path
+
+        return [path("", include("intelligent_tracker_hub.api_urls"))]
 
     menu_items = [
         MenuItemDefinition(

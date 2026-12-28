@@ -43,3 +43,4 @@ class UserSerializer(serializers.HyperlinkedModelSerializer):
             'is_staff',
             'is_superuser',
         ]
+        read_only_fields = ('is_staff', 'is_superuser')

@@ -39,6 +39,8 @@ class AppPlugin:
     # URL and routing
     url_namespace: str = ""
     url_prefix: str = ""
+    public_url_prefixes: List[str] = []
+    api_url_prefixes: List[str] = []
     
     # Navigation menu items contributed by this plugin
     menu_items: List[MenuItemDefinition] = []
