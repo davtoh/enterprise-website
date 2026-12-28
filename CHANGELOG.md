@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-28] security: Harden task_runner subprocess execution and 12-Factor config
+- **Type**: security
+- **Summary**: Removed shell=True from task_runner/tasks.py with real monotonic timeouts, bounded output deque, throttled progress broadcasts, and pipe cleanup; removed hardcoded secret/DB/localhost fallbacks from settings, docker-compose.yml, crm/tasks.py, and secret_keys.py (0600 perms); moved Flower port 5555 binding to docker-compose.override.yml; switched CRM broadcast tracking pixel URL to reverse('crm:email_tracking_pixel'); split task_runner view tests to stay under 350L.
+- **Files** (9):
+  - `crm/tasks.py`
+  - `custom_tags/management/commands/secret_keys.py`
+  - `docker-compose.yml`
+  - `enterprise_website/settings/base.py`
+  - `enterprise_website/settings/integrations.py`
+  - `task_runner/tasks.py`
+  - `tests/test_asgi_runtime_config.py`
+  - `tests/test_task_runner.py`
+  - ... (+1 more)
+- **Verification**: pytest tests/test_task_runner.py tests/test_asgi_runtime_config.py tests/test_audit_auth_hardening.py tests/tracker/ -v (178 passed); pytest tests/test_task_runner_views.py tests/crm/test_tasks_and_utils.py -v (12 passed)
+
 ## [2026-12-28] security: Step 1 M2: Fail-Closed HMAC, Upload Validation & Outbound SSRF Defense
 - **Type**: security
 - **Summary**: Removed hardcoded INTELLIGENT_TRACKER_SECRET_KEY fallback; enforced canonical X-Tracker-Timestamp HMAC across all edge endpoints (removing dead request.user branches, raw shared-secret, and empty-body fallbacks); extracted shared intelligent_tracker_hub/api/_ssrf.py with INTELLIGENT_TRACKER_ALLOWED_HOSTS opt-in (blocking loopback, RFC1918, link-local, metadata, IPv4-mapped IPv6, DNS rebinds, and port mismatches); enforced allow_redirects=False and 3xx rejection in streaming and video archival; restricted video uploads to staff or digest-bound timestamped HMAC with extension/MIME/size validation; upgraded create_enterprise_site/fetcher.py to pre-connect _SafeHTTPSRedirectHandler and hardened git URL validation.
@@ -131,15 +146,4 @@
   - `documentation/create_site.md`
   - `milestone_plan.md`
   - `tests/test_create_enterprise_site_cli.py`
-- **Verification**: .venv/Scripts/python.exe -m pytest tests/test_create_enterprise_site_cli.py tests/test_create_site.py tests/test_create_site_command.py
-
-## [2026-11-19] feat: Milestone 18.2: create-enterprise-site Standalone CLI & PEP 621 Packaging
-- **Type**: feat
-- **Summary**: Implemented create_enterprise_site.cli/main, python -m create_enterprise_site entrypoint, PEP 621 pyproject.toml, MANIFEST.in, and E2E CLI tests.
-- **Files** (5):
-  - `tests/test_create_enterprise_site_cli.py`
-  - `MANIFEST.in`
-  - `create_enterprise_site/__main__.py`
-  - `create_enterprise_site/cli.py`
-  - `pyproject.toml`
 - **Verification**: .venv/Scripts/python.exe -m pytest tests/test_create_enterprise_site_cli.py tests/test_create_site.py tests/test_create_site_command.py

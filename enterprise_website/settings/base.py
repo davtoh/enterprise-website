@@ -31,11 +31,15 @@ if keys_file.exists():
         pass
 
 # Quick-start development settings - unsuitable for production
-SECRET_KEY = os.getenv("SECRET_KEY", KEYS.get("SECRET_KEY", "django-insecure-default-change-me"))
+SECRET_KEY = os.getenv("SECRET_KEY", KEYS.get("SECRET_KEY", "")).strip()
 
 DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "t")
 
-ALLOWED_HOSTS = [host.strip() for host in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,testserver").split(",") if host.strip()]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
 
 ROOT_URLCONF = 'enterprise_website.urls'
 WSGI_APPLICATION = 'enterprise_website.wsgi.application'

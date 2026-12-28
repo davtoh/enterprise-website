@@ -166,3 +166,87 @@ class TestRequestErrorLogging:
         monkeypatch.setattr(stream_handlers[0], "stream", buffer)
         logger.error("ASGI 500 traceback verification marker")
         assert "ASGI 500 traceback verification marker" in buffer.getvalue()
+
+
+class TestTwelveFactorConfigHardening:
+    """Verify settings, Compose, secret_keys, and CRM tasks avoid hardcoded secrets/hosts."""
+
+    def test_base_settings_secret_key_and_allowed_hosts_fail_closed(self, monkeypatch):
+        import json
+        import dotenv
+        from enterprise_website.settings import base as base_settings
+
+        monkeypatch.setattr(dotenv, "load_dotenv", lambda *_a, **_kw: False)
+        monkeypatch.setattr(json, "load", lambda *_a, **_kw: {})
+        monkeypatch.delenv("SECRET_KEY", raising=False)
+        monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+        reloaded = importlib.reload(base_settings)
+        try:
+            assert reloaded.SECRET_KEY == ""
+            assert reloaded.ALLOWED_HOSTS == []
+        finally:
+            monkeypatch.undo()
+            importlib.reload(base_settings)
+
+    def test_integrations_email_settings_are_env_driven(self, monkeypatch):
+        from enterprise_website.settings import integrations as integrations_settings
+
+        monkeypatch.delenv("EMAIL_HOST", raising=False)
+        monkeypatch.delenv("EMAIL_PORT", raising=False)
+        reloaded = importlib.reload(integrations_settings)
+        try:
+            assert reloaded.EMAIL_HOST == ""
+            assert reloaded.EMAIL_PORT == 0
+            monkeypatch.setenv("EMAIL_HOST", "smtp.example.org")
+            monkeypatch.setenv("EMAIL_PORT", "587")
+            reloaded = importlib.reload(integrations_settings)
+            assert reloaded.EMAIL_HOST == "smtp.example.org"
+            assert reloaded.EMAIL_PORT == 587
+        finally:
+            monkeypatch.undo()
+            importlib.reload(integrations_settings)
+
+    def test_docker_compose_has_no_secret_fallbacks_or_flower_port_binding(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        base_compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
+        override_compose = (root / "docker-compose.override.yml").read_text(encoding="utf-8")
+
+        assert "django-insecure-" not in base_compose
+        assert "enterprise_secure_password" not in base_compose
+        assert "enterprise_user" not in base_compose
+        assert "NGINX_SERVER_NAME:-localhost" not in base_compose
+        assert "SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}" in base_compose
+        assert "DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}" in base_compose
+        assert 'FLOWER_PORT:-5555' not in base_compose
+        assert 'FLOWER_PORT:-5555' in override_compose
+
+    def test_secret_keys_default_db_user_empty_and_sets_0600_mode(self, tmp_path, monkeypatch):
+        import os
+        from custom_tags.management.commands.secret_keys import Command, DEFAULT_KEYS
+
+        assert DEFAULT_KEYS["DB_USER"] == ""
+        keys_path = tmp_path / "keys.json"
+        chmod_calls = []
+        real_chmod = os.chmod
+
+        def spy_chmod(path, mode):
+            chmod_calls.append((str(path), mode))
+            return real_chmod(path, mode)
+
+        monkeypatch.setattr(os, "chmod", spy_chmod)
+        cmd = Command()
+        data = cmd.generate_keys_file(str(keys_path))
+        assert data["DB_USER"] == ""
+        assert (str(keys_path), 0o600) in chmod_calls
+        if os.name == "posix":
+            assert (os.stat(keys_path).st_mode & 0o077) == 0
+
+    def test_crm_tasks_uses_reverse_and_no_localhost_fallback(self):
+        from pathlib import Path
+
+        crm_tasks = (Path(__file__).resolve().parent.parent / "crm" / "tasks.py").read_text(encoding="utf-8")
+        assert "http://localhost:8000" not in crm_tasks
+        assert 'reverse("crm:email_tracking_pixel"' in crm_tasks
+

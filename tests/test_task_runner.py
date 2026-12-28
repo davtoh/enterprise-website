@@ -1,10 +1,6 @@
-import json
 import pytest
 from unittest.mock import patch
-from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.template import Context, Template
-from django.urls import reverse
 from channels.testing import WebsocketCommunicator
 from enterprise_website.routing import application
 
@@ -12,7 +8,6 @@ from task_runner.models import TaskJob
 from task_runner.tasks import run_auto_translate, run_collectstatic, run_external_script
 from task_runner.base import TrackedTask
 from celery import shared_task
-from plugin_registry import registry
 
 User = get_user_model()
 
@@ -212,154 +207,84 @@ class TestTaskProgressConsumer:
 
 
 @pytest.mark.django_db
-class TestTaskRunnerViewsAndTemplateTags:
-    """Tests for staff views, JSON status API, task launching, and template widget."""
+class TestRunExternalScriptHardening:
+    """Hardening tests for shell=False, real timeouts, pipe cleanup, and bounded buffering."""
 
-    def test_task_list_permissions(self, client, regular_user, staff_user, sample_job):
-        url = reverse("task_runner:list")
+    def test_never_invokes_popen_with_shell_true(self):
+        import subprocess as sp
+        captured = {}
+        real_popen = sp.Popen
 
-        # Anonymous redirected to login
-        res = client.get(url)
-        assert res.status_code == 302
-        assert "/accounts/login" in res.url
+        def spy_popen(*args, **kwargs):
+            captured["shell"] = kwargs.get("shell")
+            captured["args"] = args[0]
+            return real_popen(*args, **kwargs)
 
-        # Regular non-staff redirected / 403
-        client.force_login(regular_user)
-        res = client.get(url)
-        assert res.status_code == 403
+        with patch("task_runner.tasks.subprocess.Popen", side_effect=spy_popen):
+            res = run_external_script.apply(args=['python -c "print(\'no shell\')"'])
+        assert res.get()["status"] == "success"
+        assert captured["shell"] is False
+        assert isinstance(captured["args"], list)
 
-        # Staff user gets 200
-        client.force_login(staff_user)
-        res = client.get(url)
-        assert res.status_code == 200
-        assert "Background Task Runner" in res.content.decode()
-        assert sample_job.name in res.content.decode()
+    def test_timeout_terminates_process_and_closes_pipes(self):
+        import subprocess as sp
+        import sys
+        import time
 
-    def test_task_list_filtering_and_search(self, client, staff_user, sample_job):
-        client.force_login(staff_user)
-        url = reverse("task_runner:list")
+        created = {}
+        real_popen = sp.Popen
 
-        # Search matching
-        res = client.get(f"{url}?q=Sample")
-        assert sample_job.name in res.content.decode()
+        def spy_popen(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            created["proc"] = proc
+            return proc
 
-        # Search non-matching
-        res = client.get(f"{url}?q=NonexistentQueryXYZ")
-        assert sample_job.name not in res.content.decode()
+        cmd = [sys.executable, "-c", "import time; print('started', flush=True); time.sleep(30)"]
+        started = time.monotonic()
+        with patch("task_runner.tasks.subprocess.Popen", side_effect=spy_popen):
+            with pytest.raises(TimeoutError, match="timed out"):
+                run_external_script.apply(args=[cmd], kwargs={"timeout": 0.6})
+        elapsed = time.monotonic() - started
+        assert elapsed < 5.0
+        proc = created["proc"]
+        assert proc.poll() is not None
+        assert proc.stdout is None or proc.stdout.closed
 
-        # Status filter matching
-        res = client.get(f"{url}?status=PENDING")
-        assert sample_job.name in res.content.decode()
+        job = TaskJob.objects.filter(name="task_runner.run_external_script").latest("created_at")
+        assert job.status == TaskJob.Status.FAILURE
+        assert "timed out" in job.error_message.lower()
 
-        # Status filter non-matching
-        res = client.get(f"{url}?status=SUCCESS")
-        assert sample_job.name not in res.content.decode()
+    def test_output_buffer_is_bounded_and_progress_is_throttled(self, monkeypatch):
+        import sys
+        from task_runner import tasks as task_mod
 
-    def test_task_detail_view(self, client, staff_user, sample_job):
-        client.force_login(staff_user)
-        url = reverse("task_runner:detail", kwargs={"task_id": sample_job.task_id})
-        res = client.get(url)
-        assert res.status_code == 200
-        assert sample_job.name in res.content.decode()
-        assert sample_job.task_id in res.content.decode()
+        monkeypatch.setattr(task_mod, "MAX_OUTPUT_LINES", 20)
+        monkeypatch.setattr(task_mod, "PROGRESS_FLUSH_INTERVAL_SEC", 10.0)
+        update_calls = []
+        orig_update = TrackedTask.update_job_progress
 
-        # Nonexistent task 404
-        bad_url = reverse("task_runner:detail", kwargs={"task_id": "nonexistent-id"})
-        assert client.get(bad_url).status_code == 404
+        def spy_update(self_task, percent, log_line=None):
+            update_calls.append((percent, log_line))
+            return orig_update(self_task, percent, log_line=log_line)
 
-    def test_task_status_json_api(self, client, staff_user, regular_user, sample_job):
-        url = reverse("task_runner:status", kwargs={"task_id": sample_job.task_id})
-        # Anonymous and non-staff callers are rejected with 403
-        assert client.get(url).status_code == 403
-        client.force_login(regular_user)
-        assert client.get(url).status_code == 403
+        cmd = [sys.executable, "-c", "for i in range(120): print(f'line-{i}')"]
+        with patch.object(TrackedTask, "update_job_progress", spy_update):
+            result = run_external_script.apply(args=[cmd]).get()
 
-        client.force_login(staff_user)
-        res = client.get(url)
-        assert res.status_code == 200
-        data = res.json()
-        assert data["task_id"] == sample_job.task_id
-        assert data["status"] == "PENDING"
-        assert data["progress"] == 0
+        assert result["status"] == "success"
+        assert result["lines_retained"] <= 20
+        assert len(update_calls) < 15
 
-        # Nonexistent task returns 404
-        bad_url = reverse("task_runner:status", kwargs={"task_id": "bad-id"})
-        bad_res = client.get(bad_url)
-        assert bad_res.status_code == 404
+    def test_empty_command_and_negative_timeout_rejected(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            run_external_script.apply(args=[["python", "--version"]], kwargs={"timeout": -1})
+        with pytest.raises(ValueError, match="empty"):
+            run_external_script.apply(args=["   "])
 
-    @patch("task_runner.views.run_auto_translate.apply_async")
-    @patch("task_runner.views.run_collectstatic.apply_async")
-    @patch("task_runner.views.run_external_script.apply_async")
-    def test_task_trigger_view(self, mock_script, mock_collect, mock_translate, client, staff_user):
-        client.force_login(staff_user)
-        url = reverse("task_runner:trigger")
+    def test_windows_quote_stripping_preserves_backslashes(self):
+        from task_runner.tasks import _strip_windows_outer_quotes
+        assert _strip_windows_outer_quotes('"print(\'hi\')"') == "print('hi')"
+        assert _strip_windows_outer_quotes(r"C:\venv\Scripts\python.exe") == r"C:\venv\Scripts\python.exe"
 
-        # 1. Trigger auto_translate
-        res = client.post(url, {"task_type": "auto_translate", "lang": "es", "backend": "mymemory"})
-        assert res.status_code == 302
-        mock_translate.assert_called_once()
-
-        # 2. Trigger collectstatic
-        res = client.post(url, {"task_type": "collectstatic"})
-        assert res.status_code == 302
-        mock_collect.assert_called_once()
-
-        # 3. Trigger external script
-        res = client.post(url, {"task_type": "external_script", "command": "python --version"})
-        assert res.status_code == 302
-        mock_script.assert_called_once()
-
-        # 4. Unknown task type
-        res = client.post(url, {"task_type": "unknown_xyz"})
-        assert res.status_code == 302
-        assert res.url == reverse("task_runner:list")
-
-    def test_task_progress_widget_template_tag(self, sample_job):
-        t = Template("{% load task_runner_tags %}{% task_progress_widget task_id %}")
-        c = Context({"task_id": sample_job.task_id})
-        rendered = t.render(c)
-
-        assert f"id=\"task-widget-{sample_job.task_id}\"" in rendered
-        assert f"id=\"bar-{sample_job.task_id}\"" in rendered
-        assert f"id=\"console-{sample_job.task_id}\"" in rendered
-        assert "ws/tasks/" in rendered
-
-    def test_plugin_registry_celery_task_integration(self):
-        plugin = registry.get_plugin("task_runner")
-        assert plugin is not None
-        assert "task_runner.run_auto_translate" in plugin.get_tasks()
-        assert "task_runner.run_collectstatic" in plugin.get_tasks()
-        assert "task_runner.run_external_script" in plugin.get_tasks()
-
-        all_tasks = registry.get_all_tasks()
-        assert "task_runner" in all_tasks
-        assert "task_runner.run_auto_translate" in all_tasks["task_runner"]
-
-    @patch("task_runner.admin.run_external_script.apply_async")
-    def test_admin_launch_script_view(self, mock_apply, client, staff_user, sample_job):
-        staff_user.is_superuser = True
-        staff_user.save()
-        client.force_login(staff_user)
-        url = reverse("admin:task_runner_launch_script")
-
-        # GET request renders the form
-        get_res = client.get(url)
-        assert get_res.status_code == 200
-        assert b"Queue External Script in Background" in get_res.content
-
-        # POST request queues task and redirects to change view
-        post_res = client.post(url, {"command": "python manage.py check"})
-        assert post_res.status_code == 302
-        assert "/admin/task_runner/taskjob/" in post_res.url
-        mock_apply.assert_called_once()
-
-        # Action redirect test
-        changelist_url = reverse("admin:task_runner_taskjob_changelist")
-        action_res = client.post(changelist_url, {
-            "action": "action_run_external_script",
-            admin.helpers.ACTION_CHECKBOX_NAME: [sample_job.pk],
-        })
-        assert action_res.status_code == 302
-        assert action_res.url == url
 
 

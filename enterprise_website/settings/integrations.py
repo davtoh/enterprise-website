@@ -10,10 +10,11 @@ import sys
 from enterprise_website.settings.base import KEYS, TIME_ZONE
 from enterprise_website.settings.storage import REDIS_URL
 
-# for testing mailing
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-EMAIL_HOST = 'localhost'
-EMAIL_PORT = '1025'
+# Email backend configuration (strictly env-driven; no hardcoded localhost/port fallback)
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+_raw_email_port = os.getenv('EMAIL_PORT', '').strip()
+EMAIL_PORT = int(_raw_email_port) if _raw_email_port.isdigit() else 0
 
 # logging  https://docs.djangoproject.com/en/dev/topics/logging/
 LOGGING = {

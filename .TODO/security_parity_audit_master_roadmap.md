@@ -24,11 +24,11 @@
 
 Child Plan: step_1_auth_ssrf_and_12factor_hardening
 
-- [ ] **rest_api/views.py, rest_api/serializers.py, rest_api/v1_urls.py & plugin_registry/middleware.py**: Block `is_staff`/`is_superuser` privilege escalation, enforce `AppPlugin.requires_staff` in middleware, and gate plugin API routes behind `PluginState`.
-- [ ] **crm/views/base.py, erp/views/, intelligent_tracker_hub/views.py, intelligent_tracker_hub/api/ & task_runner/views.py**: Enforce `is_staff` on all Staff-zone views, lock down `LiveStreamProxyApiView`, `LiveTelemetryStreamApiView`, `SecurityStatsApiView`, and `TaskJobStatusAPIView`.
-- [ ] **enterprise_website/settings/integrations.py, intelligent_tracker_hub/security.py, api/_ssrf.py & create_enterprise_site/fetcher.py**: Fail closed on unset `INTELLIGENT_TRACKER_SECRET_KEY`, require timestamped HMAC on whitelist/edge ingest, harden upload validation, and block SSRF/redirect hops.
-- [ ] **task_runner/tasks.py, enterprise_website/settings/base.py, docker-compose.yml & crm/tasks.py**: Remove Windows `shell=True`, enforce real subprocess timeouts/cleanup & bounded throttled logs, and remove hardcoded secret/endpoint fallbacks & exposed base Flower port.
-- [ ] **tests/test_audit_auth_hardening.py & tests/tracker/test_ssrf_and_hmac_hardening.py**: Add branch-complete regression tests covering auth escalation, staff gating, HMAC replay, SSRF redirects, and safe `task_runner` execution.
+- [x] **rest_api/views.py, rest_api/serializers.py, rest_api/v1_urls.py & plugin_registry/middleware.py**: Block `is_staff`/`is_superuser` privilege escalation, enforce `AppPlugin.requires_staff` in middleware, and gate plugin API routes behind `PluginState`.
+- [x] **crm/views/base.py, erp/views/, intelligent_tracker_hub/views.py, intelligent_tracker_hub/api/ & task_runner/views.py**: Enforce `is_staff` on all Staff-zone views, lock down `LiveStreamProxyApiView`, `LiveTelemetryStreamApiView`, `SecurityStatsApiView`, and `TaskJobStatusAPIView`.
+- [x] **enterprise_website/settings/integrations.py, intelligent_tracker_hub/security.py, api/_ssrf.py & create_enterprise_site/fetcher.py**: Fail closed on unset `INTELLIGENT_TRACKER_SECRET_KEY`, require timestamped HMAC on whitelist/edge ingest, harden upload validation, and block SSRF/redirect hops.
+- [x] **task_runner/tasks.py, enterprise_website/settings/base.py, docker-compose.yml & crm/tasks.py**: Remove Windows `shell=True`, enforce real subprocess timeouts/cleanup & bounded throttled logs, and remove hardcoded secret/endpoint fallbacks & exposed base Flower port.
+- [x] **tests/test_audit_auth_hardening.py & tests/tracker/test_ssrf_and_hmac_hardening.py**: Add branch-complete regression tests covering auth escalation, staff gating, HMAC replay, SSRF redirects, and safe `task_runner` execution.
 
 Verifier: `pytest tests/test_audit_auth_hardening.py tests/tracker/ tests/test_task_runner.py tests/test_rest_api.py tests/test_create_enterprise_site_cli.py tests/test_asgi_runtime_config.py -v`
 
