@@ -4,7 +4,7 @@ Source: `/frontier-architect regress-audit` on `feature/hud-cheked-improvements`
 
 ## Milestone 1: Add root pytest configuration fixture setting deterministic test-only…
 
-- [ ] **conftest.py**: Add root pytest configuration fixture setting deterministic test-only `SECRET_KEY` and `ALLOWED_HOSTS` (e.g. `["127.0.0.1", "localhost", "testserver"]`) when unset so clean checkouts and CI pass without `.env` while keeping `enterprise_website/settings/base.py` fail-closed (fixes 330 `ImproperlyConfigured` failures, 3 teardown errors, `test_language_switch_dynamic_port_same_origin` `DisallowedHost`, and `test_tracker_db_outbox_flush_syncs_to_hub` downstream 500; also update `.github/workflows/ci.yml` `pytest` step env if needed to mirror clean-checkout settings).
+- [x] **conftest.py**: Add root pytest configuration fixture setting deterministic test-only `SECRET_KEY` and `ALLOWED_HOSTS` (e.g. `["127.0.0.1", "localhost", "testserver"]`) when unset so clean checkouts and CI pass without `.env` while keeping `enterprise_website/settings/base.py` fail-closed (fixes 330 `ImproperlyConfigured` failures, 3 teardown errors, `test_language_switch_dynamic_port_same_origin` `DisallowedHost`, and `test_tracker_db_outbox_flush_syncs_to_hub` downstream 500; also update `.github/workflows/ci.yml` `pytest` step env if needed to mirror clean-checkout settings).
 
 Verifier: `pytest -q`
 
