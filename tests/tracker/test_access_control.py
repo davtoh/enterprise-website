@@ -41,7 +41,7 @@ __all__ = [
 ]
 
 
-def test_security_access_ingest_api_unauthorized(client):
+def test_security_access_ingest_api_unauthorized(db, client):
     url = reverse("intelligent_tracker_api:security_access")
     resp = client.post(
         url,

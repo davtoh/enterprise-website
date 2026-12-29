@@ -102,7 +102,7 @@ def test_visitor_access_log_model(db, test_location):
     assert log.access_granted is True
 
 
-def test_whitelist_delta_sync_api_unauthorized(client):
+def test_whitelist_delta_sync_api_unauthorized(db, client):
     url = reverse("intelligent_tracker_api:security_whitelist")
     resp = client.get(url)
     assert resp.status_code == 401

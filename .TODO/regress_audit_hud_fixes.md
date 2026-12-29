@@ -16,7 +16,7 @@ Verifier: `pytest -q`
 
 ## Milestone 3: Remove unconditional path(""…
 
-- [ ] **plugin_registry/scaffolding/renderers.py**: Remove unconditional `path("", include("intelligent_tracker_hub.api_urls"))` when `intelligent_tracker_hub` is selected (already mounted via `*get_active_api_urlpatterns()` in `rest_api/v1_urls.py`), replace `${DB_USER:-postgres}` / `${DB_PASSWORD:-changeme}` defaults in `render_docker_compose()`, and include `INTELLIGENT_TRACKER_*` keys in `render_env_example()`.
+- [x] **plugin_registry/scaffolding/renderers.py**: Remove unconditional `path("", include("intelligent_tracker_hub.api_urls"))` when `intelligent_tracker_hub` is selected (already mounted via `*get_active_api_urlpatterns()` in `rest_api/v1_urls.py`), replace `${DB_USER:-postgres}` / `${DB_PASSWORD:-changeme}` defaults in `render_docker_compose()`, and include `INTELLIGENT_TRACKER_*` keys in `render_env_example()`.
 
 Verifier: `pytest -q`
 
