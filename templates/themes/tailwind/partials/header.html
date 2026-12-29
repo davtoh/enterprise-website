@@ -30,6 +30,7 @@
                     @click.away="open = false"
                     type="button"
                     aria-label="{% trans 'Toggle submenu' %}"
+                    :aria-expanded="open.toString()"
                     class="text-gray-500 hover:text-brand-600 pr-2 py-2 text-sm inline-flex items-center whitespace-nowrap">
                     <i class="fa fa-chevron-down text-xs"></i>
                   </button>
@@ -38,6 +39,7 @@
                     @click="open = !open"
                     @click.away="open = false"
                     type="button"
+                    :aria-expanded="open.toString()"
                     class="text-gray-600 hover:text-brand-600 px-1.5 2xl:px-2.5 py-2 text-sm font-medium inline-flex items-center whitespace-nowrap">
                     {% if nav_item.icon %}<i class="{{ nav_item.icon }} mr-1.5"></i>{% endif %}
                     <span>{% trans nav_item.title %}</span>
@@ -86,6 +88,7 @@
               @click="open = !open" 
               @click.away="open = false" 
               type="button" 
+              :aria-expanded="open.toString()"
               class="text-gray-700 hover:text-brand-600 px-1.5 2xl:px-2.5 py-2 text-xs 2xl:text-sm font-medium inline-flex items-center whitespace-nowrap">
               <span>{% trans "Apps" %}</span>
               <i class="fa fa-chevron-down ml-1.5 text-xs text-gray-400"></i>
@@ -142,6 +145,7 @@
             @click="open = !open" 
             @click.away="open = false" 
             type="button" 
+            :aria-expanded="open.toString()"
             class="inline-flex items-center whitespace-nowrap flex-shrink-0 px-2.5 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none">
             <i class="fa fa-globe mr-1.5 text-gray-500"></i>
             <span class="uppercase text-xs font-bold">{{ LANGUAGE_CODE|default:'en' }}</span>
@@ -174,6 +178,7 @@
               @click="open = !open" 
               @click.away="open = false" 
               type="button" 
+              :aria-expanded="open.toString()"
               class="inline-flex items-center whitespace-nowrap flex-shrink-0 px-3 py-2 text-sm font-semibold text-gray-700 hover:text-brand-600 focus:outline-none">
               <i class="fa fa-user-circle mr-1.5 text-brand-600 text-lg"></i>
               <span>{{ user.username }}</span>
@@ -256,7 +261,11 @@
         <a href="{% url 'crm:dashboard' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-users mr-2 text-brand-600"></i>{% trans "CRM" %}</a>
         <a href="{% url 'erp:dashboard' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-cubes mr-2 text-brand-600"></i>{% trans "ERP" %}</a>
         <a href="{% url 'intelligent_tracker_hub:dashboard' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-shield mr-2 text-brand-600"></i>{% trans "Security Hub" %}</a>
+        <a href="{% url 'video_gallery:gallery_list' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-video-camera mr-2 text-brand-600"></i>{% trans "Media Gallery" %}</a>
+        <a href="{% url 'webprogram:index' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-code mr-2 text-brand-600"></i>{% trans "Brython WebProgram" %}</a>
+        <a href="/rest_api/" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-cogs mr-2 text-brand-600"></i>{% trans "REST API" %}</a>
         <a href="{% url 'task_runner:list' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-terminal mr-2 text-brand-600"></i>{% trans "Background Tasks" %}</a>
+        <a href="{% url 'admin:index' %}" class="block px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-gray-50"><i class="fa fa-shield mr-2 text-gray-400"></i>{% trans "Site Admin" %}</a>
       </div>
     {% endif %}
     <div class="pt-3 border-t border-gray-200 space-y-3">
