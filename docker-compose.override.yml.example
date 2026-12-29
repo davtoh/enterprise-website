@@ -32,3 +32,8 @@ services:
   # db:
   #   ports:
   #     - "${POSTGRES_PORT:-5432}:5432"
+
+  # Uncomment if you want to expose the Celery Flower dashboard locally
+  # flower:
+  #   ports:
+  #     - "${FLOWER_PORT:-5555}:5555"

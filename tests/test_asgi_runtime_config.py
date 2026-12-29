@@ -211,7 +211,8 @@ class TestTwelveFactorConfigHardening:
 
         root = Path(__file__).resolve().parent.parent
         base_compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
-        override_compose = (root / "docker-compose.override.yml").read_text(encoding="utf-8")
+        override_example = (root / "docker-compose.override.yml.example").read_text(encoding="utf-8")
+        override_path = root / "docker-compose.override.yml"
 
         assert "django-insecure-" not in base_compose
         assert "enterprise_secure_password" not in base_compose
@@ -219,8 +220,11 @@ class TestTwelveFactorConfigHardening:
         assert "NGINX_SERVER_NAME:-localhost" not in base_compose
         assert "SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}" in base_compose
         assert "DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}" in base_compose
-        assert 'FLOWER_PORT:-5555' not in base_compose
-        assert 'FLOWER_PORT:-5555' in override_compose
+        assert "FLOWER_PORT:-5555" not in base_compose
+        assert "FLOWER_PORT:-5555" in override_example
+        if override_path.is_file():
+            override_compose = override_path.read_text(encoding="utf-8")
+            assert "FLOWER_PORT:-5555" in override_compose
 
     def test_secret_keys_default_db_user_empty_and_sets_0600_mode(self, tmp_path, monkeypatch):
         import os

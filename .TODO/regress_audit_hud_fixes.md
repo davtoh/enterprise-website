@@ -10,7 +10,7 @@ Verifier: `pytest -q`
 
 ## Milestone 2: Stop test_docker_compose_has_no_secret_fallbacks_or_flower_port_binding…
 
-- [ ] **tests/test_asgi_runtime_config.py**: Stop `test_docker_compose_has_no_secret_fallbacks_or_flower_port_binding` from unconditionally reading gitignored `docker-compose.override.yml`; assert `docker-compose.yml` invariants unconditionally and validate `docker-compose.override.yml.example` (plus check local `docker-compose.override.yml` only when present, and add the commented or local `flower` port `5555` example entry to `docker-compose.override.yml.example` to match `CHANGELOG.md`).
+- [x] **tests/test_asgi_runtime_config.py**: Stop `test_docker_compose_has_no_secret_fallbacks_or_flower_port_binding` from unconditionally reading gitignored `docker-compose.override.yml`; assert `docker-compose.yml` invariants unconditionally and validate `docker-compose.override.yml.example` (plus check local `docker-compose.override.yml` only when present, and add the commented or local `flower` port `5555` example entry to `docker-compose.override.yml.example` to match `CHANGELOG.md`).
 
 Verifier: `pytest -q`
 
