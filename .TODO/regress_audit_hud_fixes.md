@@ -22,7 +22,7 @@ Verifier: `pytest -q`
 
 ## Milestone 4: Align scaffolded INSTALLED_APPS and settings with live project
 
-- [ ] **plugin_registry/scaffolding/settings_renderers.py**: Align scaffolded `INSTALLED_APPS` and settings with live project (`unfold.contrib.*` parity with `enterprise_website/settings/apps.py`, plus `INTELLIGENT_TRACKER_BASE_URL`, `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, and `LOGGING` with `disable_existing_loggers: False`).
+- [x] **plugin_registry/scaffolding/settings_renderers.py**: Align scaffolded `INSTALLED_APPS` and settings with live project (`unfold.contrib.*` parity with `enterprise_website/settings/apps.py`, plus `INTELLIGENT_TRACKER_BASE_URL`, `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, and `LOGGING` with `disable_existing_loggers: False`).
 
 Verifier: `pytest -q`
 

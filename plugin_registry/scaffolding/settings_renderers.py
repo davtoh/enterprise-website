@@ -16,9 +16,6 @@ _LANGUAGE_LABELS: Dict[str, str] = {
 _DJANGO_CORE_APPS: Tuple[str, ...] = (
     "daphne",
     "unfold",
-    "unfold.contrib.filters",
-    "unfold.contrib.forms",
-    "unfold.contrib.import_export",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -274,6 +271,15 @@ def render_settings_security(manifest: SiteManifest) -> str:
     )
 
 
+_LOGGING_SETTINGS_BLOCK = (
+    "LOGGING = {\n    'version': 1, 'disable_existing_loggers': False,\n"
+    "    'formatters': {'verbose': {'format': '%(levelname)s %(asctime)s %(module)s %(process)d %(thread)d %(message)s'}, 'simple': {'format': '%(levelname)s %(message)s'}},\n"
+    "    'filters': {'require_debug_true': {'()': 'django.utils.log.RequireDebugTrue'}},\n"
+    "    'handlers': {'null': {'level': 'DEBUG', 'class': 'logging.NullHandler'}, 'console': {'level': 'DEBUG', 'class': 'logging.StreamHandler', 'formatter': 'simple'}, 'mail_admins': {'level': 'ERROR', 'class': 'django.utils.log.AdminEmailHandler', 'filters': []}},\n"
+    "    'loggers': {'django': {'handlers': ['console'], 'propagate': True, 'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO')}, 'django.request': {'handlers': ['console', 'mail_admins'], 'level': 'ERROR', 'propagate': False}},\n}\n"
+)
+
+
 def render_settings_integrations(manifest: SiteManifest) -> str:
     """Render `<project>/settings/integrations.py` for DRF, Celery, and logging."""
     pkg = manifest.project_name
@@ -287,22 +293,21 @@ def render_settings_integrations(manifest: SiteManifest) -> str:
         f'"""Integrations configuration for {pkg}."""\n\n'
         f"import os\nimport sys\nfrom {pkg}.settings.storage import REDIS_URL\n\n"
         "EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'\n"
-        "REST_FRAMEWORK = {\n"
+        + _LOGGING_SETTINGS_BLOCK
+        + "REST_FRAMEWORK = {\n"
         "    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.DjangoModelPermissionsOrAnonReadOnly'],\n"
         "    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',\n"
         "    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],\n"
-        "    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n"
-        "    'PAGE_SIZE': 10,\n"
-        "}\n"
-        "SPECTACULAR_SETTINGS = {\n"
-        f"    'TITLE': {manifest.display_name!r} + ' API',\n"
-        f"    'DESCRIPTION': {manifest.description!r}, 'VERSION': '1.0.0',\n"
-        "}\n"
+        "    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n    'PAGE_SIZE': 10,\n}\n"
+        f"SPECTACULAR_SETTINGS = {{\n    'TITLE': {manifest.display_name!r} + ' API',\n"
+        f"    'DESCRIPTION': {manifest.description!r}, 'VERSION': '1.0.0',\n}}\n"
         "CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', REDIS_URL)\n"
         "CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', REDIS_URL)\n"
         "CELERY_TASK_ALWAYS_EAGER = os.getenv('CELERY_TASK_ALWAYS_EAGER', 'False') == 'True' or 'pytest' in sys.modules or 'test' in sys.argv\n"
         f"CELERY_BEAT_SCHEDULE = {{\n{beat_block}\n}}\n"
-        "INTELLIGENT_TRACKER_SECRET_KEY = os.getenv('INTELLIGENT_TRACKER_SECRET_KEY', '')\n"
+        "INTELLIGENT_TRACKER_BASE_URL = os.getenv('INTELLIGENT_TRACKER_BASE_URL', '').strip().rstrip('/')\n"
+        "INTELLIGENT_TRACKER_SECRET_KEY = os.getenv('INTELLIGENT_TRACKER_SECRET_KEY', '').strip()\n"
+        "INTELLIGENT_TRACKER_ALLOWED_HOSTS = [h.strip() for h in os.getenv('INTELLIGENT_TRACKER_ALLOWED_HOSTS', '').split(',') if h.strip()]\n"
     )
 
 

@@ -313,6 +313,7 @@ class TestProjectGenerator:
 
         assert '"django.contrib.humanize"' in apps_py
         assert '"wagtail.contrib.routable_page"' in apps_py
+        assert '"unfold.contrib.' not in apps_py
         assert "'theme_management.loaders.ThemeTemplateLoader'" in base_py
         assert "theme_management.template_loaders" not in base_py
         assert "'django.template.context_processors.i18n'" in base_py
@@ -329,5 +330,10 @@ class TestProjectGenerator:
         assert "'erp.check_low_stock_alerts'" in integrations_py
         assert "crm.tasks.process_email_sequences" not in integrations_py
         assert "erp.tasks.check_low_stock_alerts" not in integrations_py
+        assert "'disable_existing_loggers': False" in integrations_py
+        assert "LOGGING = {" in integrations_py
+        assert "INTELLIGENT_TRACKER_BASE_URL = os.getenv('INTELLIGENT_TRACKER_BASE_URL', '').strip().rstrip('/')" in integrations_py
+        assert "INTELLIGENT_TRACKER_SECRET_KEY = os.getenv('INTELLIGENT_TRACKER_SECRET_KEY', '').strip()" in integrations_py
+        assert "INTELLIGENT_TRACKER_ALLOWED_HOSTS =" in integrations_py
 
 
