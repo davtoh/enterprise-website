@@ -50,7 +50,7 @@ class PlaceholderManager:
             token_pattern = re.compile(
                 rf"(?:__|\[\[?)\s*PH_?\s*{i}\s*(?:__|\]\]?)", re.IGNORECASE
             )
-            result = token_pattern.sub(ph, result)
+            result = token_pattern.sub(lambda _match, val=ph: val, result)
         return result
 
     @classmethod

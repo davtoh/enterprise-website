@@ -76,7 +76,7 @@
 {% if auto_connect and task_id %}
 <script>
 (function() {
-  const taskId = "{{ task_id }}";
+  const taskId = "{{ task_id|escapejs }}";
   const badge = document.getElementById("badge-" + taskId);
   const conn = document.getElementById("conn-" + taskId);
   const bar = document.getElementById("bar-" + taskId);
@@ -209,7 +209,7 @@
   }
 
   // Always start active polling heartbeat if task is not in terminal state
-  const initialStatus = "{{ status }}";
+  const initialStatus = "{{ status|escapejs }}";
   if (initialStatus === "PENDING" || initialStatus === "RUNNING" || initialStatus === "") {
     startPolling();
   }
@@ -224,7 +224,10 @@
 
       socket.onopen = function() {
         if (conn) {
-          conn.innerHTML = '<i class="fa fa-circle text-success small" title="{% trans "Live WebSocket Connected" %}"></i>';
+          const dot = document.createElement("i");
+          dot.className = "fa fa-circle text-success small";
+          dot.title = '{% trans "Live WebSocket Connected" as trans_ws_connected %}{{ trans_ws_connected|escapejs }}';
+          conn.replaceChildren(dot);
         }
       };
 
@@ -245,7 +248,10 @@
 
       socket.onerror = function() {
         if (conn) {
-          conn.innerHTML = '<i class="fa fa-circle text-warning small" title="{% trans "Live Sync Active (HTTP Poll)" %}"></i>';
+          const dot = document.createElement("i");
+          dot.className = "fa fa-circle text-warning small";
+          dot.title = '{% trans "Live Sync Active (HTTP Poll)" as trans_ws_poll %}{{ trans_ws_poll|escapejs }}';
+          conn.replaceChildren(dot);
         }
         startPolling();
       };

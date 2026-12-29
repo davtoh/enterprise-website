@@ -234,42 +234,105 @@
   </div>
 </div>
 {% if event.video_evidence %}
+{% trans "Processing..." as trans_processing %}
+{% trans "Archived in Cloud Vault" as trans_archived_vault %}
+{% trans "Re-sync from edge source reference" as trans_resync_title %}
+{% trans "Re-sync" as trans_resync %}
+{% trans "Video evidence permanently frozen into cloud storage." as trans_vault_success %}
+{% trans "Try Again" as trans_try_again %}
+{% trans "Archival failed." as trans_archival_failed %}
+{% trans "Network error during archival." as trans_network_error %}
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-  const btn = document.getElementById('archiveVaultBtn');
   const alertBox = document.getElementById('archiveAlertPlaceholder');
   const badgeContainer = document.getElementById('vaultBadgeContainer');
-  if (btn) {
-    btn.addEventListener('click', async function() {
-      const videoId = btn.getAttribute('data-video-id');
-      const isForce = btn.getAttribute('data-force') === 'true';
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i>{% trans "Processing..." %}';
-      try {
-        const targetUrl = '/api/v1/gallery/archive/' + videoId + '/' + (isForce ? '?force=true' : '');
-        const resp = await fetch(targetUrl, {
-          method: 'POST',
-          headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
-            'Content-Type': 'application/json'
-          }
-        });
-        const data = await resp.json();
-        if (resp.ok) {
-          badgeContainer.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa fa-lock me-1"></i>{% trans "Archived in Cloud Vault" %}</span> <button type="button" class="btn btn-outline-secondary btn-sm" id="archiveVaultBtn" data-video-id="' + videoId + '" data-force="true" title="{% trans "Re-sync from edge source reference" %}"><i class="fa fa-refresh me-1"></i>{% trans "Re-sync" %}</button>';
-          alertBox.innerHTML = '<div class="alert alert-success alert-dismissible py-2 px-3 small fade show mb-0 mt-2"><i class="fa fa-check-circle me-1"></i>' + (data.message || '{% trans "Video evidence permanently frozen into cloud storage." %}') + '<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>';
-        } else {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa fa-download me-1"></i>{% trans "Try Again" %}';
-          alertBox.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0 mt-2"><i class="fa fa-exclamation-circle me-1"></i>' + (data.error || '{% trans "Archival failed." %}') + '</div>';
-        }
-      } catch (err) {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa fa-download me-1"></i>{% trans "Try Again" %}';
-        alertBox.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0 mt-2"><i class="fa fa-exclamation-circle me-1"></i>{% trans "Network error during archival." %}</div>';
-      }
-    });
+  if (!badgeContainer) return;
+
+  const I18N = {
+    processing: '{{ trans_processing|escapejs }}',
+    archivedVault: '{{ trans_archived_vault|escapejs }}',
+    resyncTitle: '{{ trans_resync_title|escapejs }}',
+    resync: '{{ trans_resync|escapejs }}',
+    vaultSuccess: '{{ trans_vault_success|escapejs }}',
+    tryAgain: '{{ trans_try_again|escapejs }}',
+    archivalFailed: '{{ trans_archival_failed|escapejs }}',
+    networkError: '{{ trans_network_error|escapejs }}'
+  };
+
+  function setButtonContent(button, iconClass, label) {
+    const icon = document.createElement('i');
+    icon.className = iconClass;
+    button.replaceChildren(icon, document.createTextNode(label));
   }
+
+  function renderVaultAlert(kind, iconClass, messageText, dismissible) {
+    if (!alertBox) return;
+    const alertDiv = document.createElement('div');
+    alertDiv.className = dismissible
+      ? 'alert alert-' + kind + ' alert-dismissible py-2 px-3 small fade show mb-0 mt-2'
+      : 'alert alert-' + kind + ' py-2 px-3 small mb-0 mt-2';
+    const icon = document.createElement('i');
+    icon.className = iconClass;
+    alertDiv.appendChild(icon);
+    alertDiv.appendChild(document.createTextNode(messageText));
+    if (dismissible) {
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn-close py-2';
+      closeBtn.setAttribute('data-bs-dismiss', 'alert');
+      alertDiv.appendChild(closeBtn);
+    }
+    alertBox.replaceChildren(alertDiv);
+  }
+
+  badgeContainer.addEventListener('click', async function(e) {
+    const btn = e.target.closest('#archiveVaultBtn');
+    if (!btn || !badgeContainer.contains(btn) || btn.disabled) return;
+
+    const videoId = btn.getAttribute('data-video-id');
+    const isForce = btn.getAttribute('data-force') === 'true';
+    btn.disabled = true;
+    setButtonContent(btn, 'fa fa-spinner fa-spin me-1', I18N.processing);
+    try {
+      const targetUrl = '/api/v1/gallery/archive/' + encodeURIComponent(videoId) + '/' + (isForce ? '?force=true' : '');
+      const resp = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': '{{ csrf_token|escapejs }}',
+          'Content-Type': 'application/json'
+        }
+      });
+      const data = await resp.json();
+      if (resp.ok) {
+        const badge = document.createElement('span');
+        badge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+        const lockIcon = document.createElement('i');
+        lockIcon.className = 'fa fa-lock me-1';
+        badge.appendChild(lockIcon);
+        badge.appendChild(document.createTextNode(I18N.archivedVault));
+
+        const resyncBtn = document.createElement('button');
+        resyncBtn.type = 'button';
+        resyncBtn.className = 'btn btn-outline-secondary btn-sm';
+        resyncBtn.id = 'archiveVaultBtn';
+        resyncBtn.setAttribute('data-video-id', videoId);
+        resyncBtn.setAttribute('data-force', 'true');
+        resyncBtn.title = I18N.resyncTitle;
+        setButtonContent(resyncBtn, 'fa fa-refresh me-1', I18N.resync);
+
+        badgeContainer.replaceChildren(badge, document.createTextNode(' '), resyncBtn);
+        renderVaultAlert('success', 'fa fa-check-circle me-1', data.message || I18N.vaultSuccess, true);
+      } else {
+        btn.disabled = false;
+        setButtonContent(btn, 'fa fa-download me-1', I18N.tryAgain);
+        renderVaultAlert('danger', 'fa fa-exclamation-circle me-1', data.error || I18N.archivalFailed, false);
+      }
+    } catch (err) {
+      btn.disabled = false;
+      setButtonContent(btn, 'fa fa-download me-1', I18N.tryAgain);
+      renderVaultAlert('danger', 'fa fa-exclamation-circle me-1', I18N.networkError, false);
+    }
+  });
 });
 </script>
 {% endif %}

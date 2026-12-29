@@ -59,7 +59,8 @@
       btn.innerHTML = '<i class="fa fa-pause"></i>';
     } else {
       img.dataset.origSrc = img.src;
-      img.src = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'%3E%3Crect width='100%25' height='100%25' fill='%2312161c'/%3E%3Ctext x='50%25' y='50%25' fill='%239ca3af' font-size='16' text-anchor='middle' dominant-baseline='middle'%3ESTREAM PAUSED%3C/text%3E%3C/svg%3E";
+      const pausedLabel = encodeURIComponent(TRACKER_I18N.streamPaused || "STREAM PAUSED");
+      img.src = `data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'%3E%3Crect width='100%25' height='100%25' fill='%2312161c'/%3E%3Ctext x='50%25' y='50%25' fill='%239ca3af' font-size='16' text-anchor='middle' dominant-baseline='middle'%3E${pausedLabel}%3C/text%3E%3C/svg%3E`;
       img.dataset.paused = "true";
       btn.innerHTML = '<i class="fa fa-play"></i>';
     }
@@ -132,7 +133,7 @@
   function drawZonesAndTripwires(ctx, canvas, data) {
     (data.zones || []).forEach((zone, idx) => {
       const isAlarm = zone.status === "ALARM";
-      const badgeText = `${zone.name || "Zone"}: ${zone.status || "CLEAR"}`;
+      const badgeText = `${zone.name || TRACKER_I18N.zoneDefault}: ${zone.status || TRACKER_I18N.zoneClear}`;
       ctx.font = "11px monospace";
       const width = ctx.measureText(badgeText).width + 10;
       const yPos = 8 + idx * 20;
@@ -153,7 +154,7 @@
       ctx.lineTo(pts[1][0] * canvas.width, pts[1][1] * canvas.height);
       ctx.stroke();
       ctx.restore();
-      const label = `${wire.name || "Tripwire"} (${wire.crossings || 0})`;
+      const label = `${wire.name || TRACKER_I18N.tripwireDefault} (${wire.crossings || 0})`;
       ctx.font = "10px monospace";
       ctx.fillStyle = "#f59e0b";
       ctx.fillText(label, pts[0][0] * canvas.width + 4, Math.max(12, pts[0][1] * canvas.height - 4));
@@ -161,7 +162,7 @@
   }
 
   // Telemetry Canvas Rendering Loop
-  const cameraIds = [{% for c in cameras %}"{{ c.camera_id }}",{% endfor %}];
+  const cameraIds = [{% for c in cameras %}"{{ c.camera_id|escapejs }}",{% endfor %}];
 
   function renderTelemetry(cameraId) {
     const canvas = document.getElementById(`canvas-overlay-${cameraId}`);
@@ -191,7 +192,7 @@
           cameraId,
           isEdge ? TRACKER_I18N.edge : (isDegraded ? TRACKER_I18N.degraded : TRACKER_I18N.sim),
           badgeTone,
-          data.fallback_reason || (isEdge ? "edge-proxy" : "synthetic-mock")
+          data.fallback_reason || (isEdge ? TRACKER_I18N.titleEdgeProxy : TRACKER_I18N.titleSyntheticMock)
         );
         cameraTelemetryState[cameraId] = { source: data.source || "synthetic-mock", fallback_reason: data.fallback_reason || "" };
         updateTrackerBanner();
@@ -248,7 +249,7 @@
         }
       })
       .catch(() => {
-        setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", "hub-error");
+        setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", TRACKER_I18N.titleHubError);
         cameraTelemetryState[cameraId] = { source: "error", fallback_reason: "hub-error" };
         updateTrackerBanner();
       });

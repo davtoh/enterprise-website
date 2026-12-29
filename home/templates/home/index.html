@@ -348,7 +348,7 @@
                                 <div class="form-group row w-100">
                                     <div class="col-lg-8 col-md-12">
                                         {% trans "Enter Email" as trans_enter_email %}
-                                        <input name="EMAIL" placeholder="{{ trans_enter_email }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_enter_email }}'" required="" type="email">
+                                        <input name="EMAIL" placeholder="{{ trans_enter_email }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_enter_email|escapejs }}'" required="" type="email">
                                         <div class="d-none">
                                             <input name="b_36c4fd991d266f23781ded980_aefe40901a" tabindex="-1" value="" type="text">
                                         </div>

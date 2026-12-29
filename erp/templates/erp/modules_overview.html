@@ -32,16 +32,16 @@
         <!-- Core -->
         <div class="col-12">
           <div class="p-3 bg-primary text-white rounded-3 shadow-sm">
-            <h5 class="fw-bold mb-1"><i class="fa fa-cube me-2"></i>ERP CORE (<code>erp</code>)</h5>
-            <small class="opacity-75">Product Catalog &bull; Inventory Stock Movements &bull; Invoices &bull; ReportLab PDF Engine &bull; Celery Low-Stock Alerts</small>
-            <div class="mt-2"><span class="badge bg-success">ACTIVE &bull; INSTALLED</span></div>
+            <h5 class="fw-bold mb-1"><i class="fa fa-cube me-2"></i>{% trans "ERP CORE" %} (<code>erp</code>)</h5>
+            <small class="opacity-75">{% trans "Product Catalog" %} &bull; {% trans "Inventory Stock Movements" %} &bull; {% trans "Invoices" %} &bull; {% trans "ReportLab PDF Engine" %} &bull; {% trans "Celery Low-Stock Alerts" %}</small>
+            <div class="mt-2"><span class="badge bg-success">{% trans "ACTIVE" %} &bull; {% trans "INSTALLED" %}</span></div>
           </div>
         </div>
 
         <!-- Connector arrows -->
         <div class="col-12 py-1">
           <i class="fa fa-arrows-v fa-2x text-body-secondary opacity-50"></i>
-          <span class="d-block small text-body-secondary fw-semibold">AppPlugin Extension Layer (<code>plugin_registry</code>)</span>
+          <span class="d-block small text-body-secondary fw-semibold">{% trans "AppPlugin Extension Layer" %} (<code>plugin_registry</code>)</span>
         </div>
 
         <!-- Sub-Module 1 -->
@@ -96,10 +96,10 @@
         </p>
         <h6 class="fw-bold small text-body">{% trans "Architecture Stubs & Models:" %}</h6>
         <ul class="list-unstyled small text-body-secondary">
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>Supplier</code> / <code>Vendor</code> directory</li>
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>PurchaseOrder</code> & <code>POItem</code></li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>Supplier</code> / <code>Vendor</code> {% trans "directory" %}</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>PurchaseOrder</code> &amp; <code>POItem</code></li>
           <li><i class="fa fa-check-circle text-success me-1"></i><code>GoodsReceiptNote (GRN)</code></li>
-          <li><i class="fa fa-check-circle text-success me-1"></i>Automatic <code>StockMovement (IN)</code> creation</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i>{% trans "Automatic" %} <code>StockMovement (IN)</code> {% trans "creation" %}</li>
         </ul>
         <div class="border-top pt-2">
           <small class="text-body-secondary"><strong>{% trans "Plugin Class:" %}</strong> <code>ERPProcurementPlugin</code></small>
@@ -124,10 +124,10 @@
         </p>
         <h6 class="fw-bold small text-body">{% trans "Architecture Stubs & Models:" %}</h6>
         <ul class="list-unstyled small text-body-secondary">
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>WarehouseZone</code> & <code>BinLocation</code></li>
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>TransferOrder</code> (inter-facility transfers)</li>
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>LotNumber</code> & <code>SerialNumber</code> tracking</li>
-          <li><i class="fa fa-check-circle text-success me-1"></i>Pick, pack & dispatch workflows</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>WarehouseZone</code> &amp; <code>BinLocation</code></li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>TransferOrder</code> ({% trans "inter-facility transfers" %})</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>LotNumber</code> &amp; <code>SerialNumber</code> {% trans "tracking" %}</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i>{% trans "Pick, pack & dispatch workflows" %}</li>
         </ul>
         <div class="border-top pt-2">
           <small class="text-body-secondary"><strong>{% trans "Plugin Class:" %}</strong> <code>ERPWarehousePlugin</code></small>
@@ -152,10 +152,10 @@
         </p>
         <h6 class="fw-bold small text-body">{% trans "Architecture Stubs & Models:" %}</h6>
         <ul class="list-unstyled small text-body-secondary">
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>Account</code> (Chart of Accounts)</li>
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>JournalEntry</code> & <code>JournalItem</code></li>
-          <li><i class="fa fa-check-circle text-success me-1"></i><code>TrialBalance</code> & general ledger</li>
-          <li><i class="fa fa-check-circle text-success me-1"></i>Balance Sheet and Income Statement (P&L)</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>Account</code> ({% trans "Chart of Accounts" %})</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>JournalEntry</code> &amp; <code>JournalItem</code></li>
+          <li><i class="fa fa-check-circle text-success me-1"></i><code>TrialBalance</code> &amp; {% trans "general ledger" %}</li>
+          <li><i class="fa fa-check-circle text-success me-1"></i>{% trans "Balance Sheet and Income Statement (P&L)" %}</li>
         </ul>
         <div class="border-top pt-2">
           <small class="text-body-secondary"><strong>{% trans "Plugin Class:" %}</strong> <code>ERPAccountingPlugin</code></small>

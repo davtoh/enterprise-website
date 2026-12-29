@@ -111,10 +111,13 @@
 </div>
 
 <!-- Vendored Chart.js -->
+{{ analytics_data|json_script:"crm-analytics-data" }}
 <script src="{% static 'js/vendor/chart.umd.min.js' %}"></script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
-    const analyticsData = {{ analytics_json|safe }};
+    const analyticsEl = document.getElementById('crm-analytics-data');
+    if (!analyticsEl) return;
+    const analyticsData = JSON.parse(analyticsEl.textContent);
 
     // 1. Funnel Chart
     const ctxFunnel = document.getElementById('funnelChart');
@@ -124,7 +127,7 @@
         data: {
           labels: analyticsData.funnel.labels,
           datasets: [{
-            label: "{% trans 'Deals' %}",
+            label: "{% trans 'Deals' as trans_crm_deals %}{{ trans_crm_deals|escapejs }}",
             data: analyticsData.funnel.data,
             backgroundColor: [
               'rgba(13, 202, 240, 0.7)',
@@ -190,7 +193,7 @@
         data: {
           labels: analyticsData.monthly_contacts.labels,
           datasets: [{
-            label: "{% trans 'New Contacts' %}",
+            label: "{% trans 'New Contacts' as trans_crm_new_contacts %}{{ trans_crm_new_contacts|escapejs }}",
             data: analyticsData.monthly_contacts.data,
             fill: true,
             borderColor: '#0d6efd',

@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-29] fix: Step 3 M2: FR escapejs, vault delegation, json_script, CSRF, Nginx headers & hygiene (AUD-10, AUD-11, P2)
+- **Type**: fix
+- **Summary**: Hardened event_detail.html with delegated #archiveVaultBtn handling and createElement/textContent DOM updates; applied |escapejs via trans...as across audited JS/onblur templates and translated hardcoded SOC/CRM/ERP labels; replaced analytics_json|safe with analytics_data|json_script; added explicit CSRF/hx-headers to todo/index.html; removed dead util.js and upload_image_form.html; repeated security headers in Nginx /static/ and /media-files/; fixed PlaceholderManager.restore backreference bug with callable lambda.
+- **Files** (18):
+  - `crm/views/base.py`
+  - `crm/templates/crm/analytics.html`
+  - `crm/templates/crm/contact_list.html`
+  - `crm/templates/crm/pipeline.html`
+  - `erp/templates/erp/dashboard.html`
+  - `erp/templates/erp/modules_overview.html`
+  - `home/templates/home/contact.html`
+  - `home/templates/home/index.html`
+  - ... (+10 more)
+- **Verification**: manage.py check (0 issues); plan_engine verify (200 passed); legacy tests test_crm/test_erp/test_todo/test_language_management (85 passed); live browser EN/FR check UNVERIFIED
+
 ## [2026-12-29] fix: Step 2 M2: Atomic ERP writes, CRM locking & post-send logging, distinct counts, safe redirects (AUD-15)
 - **Type**: fix
 - **Summary**: Wrapped StockMovement.save() and Invoice.save() in transaction.atomic() with bounded IntegrityError retry on invoice number generation; locked due CRM enrollments with select_for_update(skip_locked=True) and moved EmailDeliveryLog creation post-send reusing a pre-generated tracking_token; added distinct=True to SequenceListView annotations; validated POST next redirects via url_has_allowed_host_and_scheme in CRM and timezone_management views.
@@ -123,19 +138,6 @@
   - `intelligent_tracker_hub/api/whitelist_sync.py`
   - ... (+4 more)
 - **Verification**: pytest tests/test_intelligent_tracker_hub.py tests/tracker/ -v (100 passed); makemigrations --check --dry-run (No changes); diagnose.py audit PASS on all 12 M1 files
-
-## [2026-12-20] feat: Observation Connector Docs, Live Conformance & Redirect/Logging Fixes
-- **Type**: feat
-- **Summary**: Documented Wire Contract v1 dev flags in .env.example and documentation/OBSERVATION_CONNECTOR_GUIDE.md (Hybrid vendored engine, token mode, loopback/HMAC rationale, Docker/nginx notes, Scenario Combinations Matrix); added DiagnosticsSafeRedirectMiddleware to prevent Wagtail RedirectMiddleware DB lookups on X-Diagnostics-Contract: 1 404 responses (fixes live 500 on unmigrated SQLite); disabled LOGGING disable_existing_loggers to keep module-level loggers active; added unit test coverage.
-- **Files** (7):
-  - `.TODO/observations_connector.md`
-  - `.env.example`
-  - `documentation/OBSERVATION_CONNECTOR_GUIDE.md`
-  - `enterprise_website/diagnostic_hud.py`
-  - `enterprise_website/settings/base.py`
-  - `enterprise_website/settings/integrations.py`
-  - `tests/test_diagnostics_hud_middleware.py`
-- **Verification**: manage.py check (0 issues), diagnose.py observations verify-connector (CONFORMANT), pytest tests/test_diagnostics_hud_middleware.py tests/test_diagnostics_connector.py -v (22 passed)
 
 ## [2026-11-19] feat: Milestone 18.3: CI Package Build, Executable Docs & Sign-Off
 - **Type**: feat

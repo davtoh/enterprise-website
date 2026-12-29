@@ -1,5 +1,4 @@
 import base64
-import json
 from decimal import Decimal
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Sum
@@ -95,7 +94,7 @@ class AnalyticsView(CRMBaseView, TemplateView):
         ctx = super().get_context_data(**kwargs)
         data = get_crm_analytics_data()
         ctx["kpi"] = data["kpi"]
-        ctx["analytics_json"] = json.dumps(data)
+        ctx["analytics_data"] = data
         return ctx
 
 

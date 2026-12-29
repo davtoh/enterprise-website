@@ -1,20 +1,48 @@
 {% load i18n %}
 <!-- Tracker Status Banner & Retry Controls -->
+{% trans "LIVE" as trans_live %}
+{% trans "SIM" as trans_sim %}
+{% trans "DEGRADED" as trans_degraded %}
+{% trans "EDGE" as trans_edge %}
+{% trans "Alarm Audio: ON" as trans_alarm_on %}
+{% trans "Alarm Audio: MUTED" as trans_alarm_muted %}
+{% trans "Live edge tracker telemetry active." as trans_msg_live %}
+{% trans "Mixed mode: some cameras use remote edge streams while others use simulated fallback." as trans_msg_mixed %}
+{% trans "Edge tracker unreachable — showing simulated fallback. Use Retry Live Feed when ready." as trans_msg_unreachable %}
+{% trans "One or more camera or tracker URLs were blocked by SSRF policy; using simulated fallback." as trans_msg_blocked %}
+{% trans "Simulated mode: set INTELLIGENT_TRACKER_BASE_URL or a per-camera stream URL to connect a live tracker node." as trans_msg_simulated %}
+{% trans "Unable to reach Hub telemetry endpoint." as trans_msg_hub_error %}
+{% trans "Stream error" as trans_title_stream_error %}
+{% trans "Edge proxy" as trans_title_edge_proxy %}
+{% trans "Synthetic mock" as trans_title_synthetic_mock %}
+{% trans "Hub error" as trans_title_hub_error %}
+{% trans "STREAM PAUSED" as trans_stream_paused %}
+{% trans "Zone" as trans_zone_default %}
+{% trans "CLEAR" as trans_zone_clear %}
+{% trans "Tripwire" as trans_tripwire_default %}
 <script>
   const cameraTelemetryState = {};
   const TRACKER_I18N = {
-    live: "{% trans 'LIVE' %}",
-    sim: "{% trans 'SIM' %}",
-    degraded: "{% trans 'DEGRADED' %}",
-    edge: "{% trans 'EDGE' %}",
-    alarmOn: "{% trans 'Alarm Audio: ON' %}",
-    alarmMuted: "{% trans 'Alarm Audio: MUTED' %}",
-    msgLive: "{% trans 'Live edge tracker telemetry active.' %}",
-    msgMixed: "{% trans 'Mixed mode: some cameras use remote edge streams while others use simulated fallback.' %}",
-    msgUnreachable: "{% trans 'Edge tracker unreachable — showing simulated fallback. Use Retry Live Feed when ready.' %}",
-    msgBlocked: "{% trans 'One or more camera or tracker URLs were blocked by SSRF policy; using simulated fallback.' %}",
-    msgSimulated: "{% trans 'Simulated mode: set INTELLIGENT_TRACKER_BASE_URL or a per-camera stream URL to connect a live tracker node.' %}",
-    msgHubError: "{% trans 'Unable to reach Hub telemetry endpoint.' %}",
+    live: "{{ trans_live|escapejs }}",
+    sim: "{{ trans_sim|escapejs }}",
+    degraded: "{{ trans_degraded|escapejs }}",
+    edge: "{{ trans_edge|escapejs }}",
+    alarmOn: "{{ trans_alarm_on|escapejs }}",
+    alarmMuted: "{{ trans_alarm_muted|escapejs }}",
+    msgLive: "{{ trans_msg_live|escapejs }}",
+    msgMixed: "{{ trans_msg_mixed|escapejs }}",
+    msgUnreachable: "{{ trans_msg_unreachable|escapejs }}",
+    msgBlocked: "{{ trans_msg_blocked|escapejs }}",
+    msgSimulated: "{{ trans_msg_simulated|escapejs }}",
+    msgHubError: "{{ trans_msg_hub_error|escapejs }}",
+    titleStreamError: "{{ trans_title_stream_error|escapejs }}",
+    titleEdgeProxy: "{{ trans_title_edge_proxy|escapejs }}",
+    titleSyntheticMock: "{{ trans_title_synthetic_mock|escapejs }}",
+    titleHubError: "{{ trans_title_hub_error|escapejs }}",
+    streamPaused: "{{ trans_stream_paused|escapejs }}",
+    zoneDefault: "{{ trans_zone_default|escapejs }}",
+    zoneClear: "{{ trans_zone_clear|escapejs }}",
+    tripwireDefault: "{{ trans_tripwire_default|escapejs }}",
   };
 
   function setSourceBadge(cameraId, text, toneClass, titleText) {
@@ -28,7 +56,7 @@
   function handleStreamError(img, cameraId) {
     if (!img) return;
     img.dataset.streamError = "true";
-    setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", "stream-error");
+    setSourceBadge(cameraId, TRACKER_I18N.degraded, "text-warning", TRACKER_I18N.titleStreamError);
     cameraTelemetryState[cameraId] = { source: "error", fallback_reason: "edge-unreachable" };
     updateTrackerBanner();
   }
