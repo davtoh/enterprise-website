@@ -1,5 +1,20 @@
 # Changelog
 
+## [2026-12-29] fix: Step 2 M2: Atomic ERP writes, CRM locking & post-send logging, distinct counts, safe redirects (AUD-15)
+- **Type**: fix
+- **Summary**: Wrapped StockMovement.save() and Invoice.save() in transaction.atomic() with bounded IntegrityError retry on invoice number generation; locked due CRM enrollments with select_for_update(skip_locked=True) and moved EmailDeliveryLog creation post-send reusing a pre-generated tracking_token; added distinct=True to SequenceListView annotations; validated POST next redirects via url_has_allowed_host_and_scheme in CRM and timezone_management views.
+- **Files** (13):
+  - `erp/models/catalog.py`
+  - `erp/models/invoicing.py`
+  - `crm/tasks.py`
+  - `crm/views/sequences.py`
+  - `crm/views/leads.py`
+  - `timezone_management/views.py`
+  - `tests/erp/test_products_and_inventory.py`
+  - `tests/erp/test_invoices_and_pdf.py`
+  - ... (+5 more)
+- **Verification**: pytest tests/test_erp.py tests/test_crm.py tests/test_timezone_management.py -v (62 passed in 57.87s)
+
 ## [2026-12-28] security: Harden task_runner subprocess execution and 12-Factor config
 - **Type**: security
 - **Summary**: Removed shell=True from task_runner/tasks.py with real monotonic timeouts, bounded output deque, throttled progress broadcasts, and pipe cleanup; removed hardcoded secret/DB/localhost fallbacks from settings, docker-compose.yml, crm/tasks.py, and secret_keys.py (0600 perms); moved Flower port 5555 binding to docker-compose.override.yml; switched CRM broadcast tracking pixel URL to reverse('crm:email_tracking_pixel'); split task_runner view tests to stay under 350L.
@@ -121,21 +136,6 @@
   - `enterprise_website/settings/integrations.py`
   - `tests/test_diagnostics_hud_middleware.py`
 - **Verification**: manage.py check (0 issues), diagnose.py observations verify-connector (CONFORMANT), pytest tests/test_diagnostics_hud_middleware.py tests/test_diagnostics_connector.py -v (22 passed)
-
-## [2026-12-19] chore: Clean up regress-audit test budgets, scaffolding defaults, and docs
-- **Type**: chore
-- **Summary**: Split test_cms, test_plugin_registry, and test_video_gallery under 350L; refactored long CMS, video gallery, and ERP test functions <= 40L; removed hardcoded defaults from settings_renderers.py; synced AGENTS.md and docs/ARCHITECTURE.md.
-- **Files** (14):
-  - `.TODO/regress_audit_cleanup.md`
-  - `AGENTS.md`
-  - `CHANGELOG.md`
-  - `docs/ARCHITECTURE.md`
-  - `plugin_registry/scaffolding/renderers.py`
-  - `plugin_registry/scaffolding/settings_renderers.py`
-  - `tests/erp/test_invoices_and_pdf.py`
-  - `tests/erp/test_products_and_inventory.py`
-  - ... (+6 more)
-- **Verification**: python -m pytest -q (528 passed)
 
 ## [2026-11-19] feat: Milestone 18.3: CI Package Build, Executable Docs & Sign-Off
 - **Type**: feat

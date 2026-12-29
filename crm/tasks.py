@@ -1,8 +1,10 @@
 import datetime
 import logging
+import uuid
 from celery import Task, shared_task
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 try:
@@ -49,39 +51,64 @@ def _advance_enrollment_step(enrollment, seq):
 
 
 def _dispatch_sequence_step_email(enrollment, seq, step, contact, lead):
-    """Render, send, log, and advance a single email sequence step."""
+    """Render, send, log post-send, and advance a single email sequence step."""
     from .models import EmailDeliveryLog, EmailDeliveryStatus, InteractionLog, InteractionType
 
-    delivery = EmailDeliveryLog.objects.create(
-        enrollment=enrollment, step=step, contact=contact, lead=lead,
-        recipient_email=contact.email, subject=step.subject, status=EmailDeliveryStatus.SENT,
-    )
+    tracking_token = uuid.uuid4()
     rendered_subject, rendered_body = render_email_content(
         step=step, contact=contact, lead=lead,
-        tracking_token=delivery.tracking_token, base_url=getattr(settings, "SITE_URL", ""),
+        tracking_token=tracking_token, base_url=getattr(settings, "SITE_URL", ""),
     )
-    delivery.subject = rendered_subject
     try:
         send_mail(
             subject=rendered_subject, message=rendered_body,
             from_email=getattr(settings, "DEFAULT_FROM_EMAIL", ""),
             recipient_list=[contact.email], html_message=rendered_body, fail_silently=False,
         )
-        delivery.status = EmailDeliveryStatus.SENT
-        delivery.save(update_fields=["status", "subject"])
-        InteractionLog.objects.create(
-            lead=lead, contact=contact, interaction_type=InteractionType.SEQUENCE_STEP,
-            summary=f"Drip Email Sent: {rendered_subject}",
-            details=f"Step #{step.step_number} of sequence '{seq.name}' dispatched to {contact.email}.",
-        )
-        _advance_enrollment_step(enrollment, seq)
-        return True
     except Exception as exc:
         logger.exception("Failed to send sequence email to %s: %s", contact.email, exc)
-        delivery.status = EmailDeliveryStatus.FAILED
-        delivery.error_message = str(exc)
-        delivery.save(update_fields=["status", "error_message"])
+        EmailDeliveryLog.objects.create(
+            enrollment=enrollment, step=step, contact=contact, lead=lead,
+            recipient_email=contact.email, subject=rendered_subject,
+            tracking_token=tracking_token, status=EmailDeliveryStatus.FAILED,
+            error_message=str(exc),
+        )
         return False
+
+    EmailDeliveryLog.objects.create(
+        enrollment=enrollment, step=step, contact=contact, lead=lead,
+        recipient_email=contact.email, subject=rendered_subject,
+        tracking_token=tracking_token, status=EmailDeliveryStatus.SENT,
+    )
+    InteractionLog.objects.create(
+        lead=lead, contact=contact, interaction_type=InteractionType.SEQUENCE_STEP,
+        summary=f"Drip Email Sent: {rendered_subject}",
+        details=f"Step #{step.step_number} of sequence '{seq.name}' dispatched to {contact.email}.",
+    )
+    _advance_enrollment_step(enrollment, seq)
+    return True
+
+
+def _claim_and_process_enrollment(enrollment_id, now):
+    """Lock one due enrollment row, re-check eligibility, and process it atomically."""
+    from .models import SequenceEnrollment, SequenceEnrollmentStatus
+
+    with transaction.atomic():
+        locked = (
+            SequenceEnrollment.objects.select_for_update(skip_locked=True)
+            .filter(
+                pk=enrollment_id,
+                status=SequenceEnrollmentStatus.ACTIVE,
+                next_send_at__lte=now,
+            )
+            .first()
+        )
+        if locked is None:
+            return False, False
+        enrollment = SequenceEnrollment.objects.select_related(
+            "sequence", "contact", "lead"
+        ).get(pk=locked.pk)
+        return True, _process_single_enrollment(enrollment)
 
 
 def _process_single_enrollment(enrollment):
@@ -101,44 +128,39 @@ def _process_single_enrollment(enrollment):
 
 
 def _send_broadcast_to_contact(segment, contact, subject, message, sender_user, base_url, from_email):
-    """Create a delivery log, embed the tracking pixel URL via reverse(), and send mail."""
+    """Embed a tracking pixel URL via reverse(), send mail, and log delivery post-send."""
     from .models import EmailDeliveryLog, EmailDeliveryStatus, InteractionLog, InteractionType
 
-    delivery = EmailDeliveryLog.objects.create(
-        contact=contact,
-        recipient_email=contact.email,
-        subject=subject,
-        status=EmailDeliveryStatus.SENT,
-    )
-    pixel_path = reverse("crm:email_tracking_pixel", kwargs={"token": delivery.tracking_token})
+    tracking_token = uuid.uuid4()
+    pixel_path = reverse("crm:email_tracking_pixel", kwargs={"token": tracking_token})
     tracking_url = f"{base_url.rstrip('/')}{pixel_path}"
     pixel_tag = f'<img src="{tracking_url}" width="1" height="1" alt="" border="0" style="display:none !important;" />'
     full_html = f"{message}\n\n{pixel_tag}"
 
     try:
         send_mail(
-            subject=subject,
-            message=message,
-            from_email=from_email,
-            recipient_list=[contact.email],
-            html_message=full_html,
-            fail_silently=False,
+            subject=subject, message=message, from_email=from_email,
+            recipient_list=[contact.email], html_message=full_html, fail_silently=False,
         )
-        delivery.status = EmailDeliveryStatus.SENT
-        delivery.save(update_fields=["status"])
-        InteractionLog.objects.create(
-            contact=contact,
-            user=sender_user,
-            interaction_type=InteractionType.BROADCAST,
-            summary=f"Broadcast received: {subject}",
-            details=f"Campaign sent via segment '{segment.name}'.",
-        )
-        return True
     except Exception as exc:
-        delivery.status = EmailDeliveryStatus.FAILED
-        delivery.error_message = str(exc)
-        delivery.save(update_fields=["status", "error_message"])
+        logger.exception("Failed to send broadcast email to %s: %s", contact.email, exc)
+        EmailDeliveryLog.objects.create(
+            contact=contact, recipient_email=contact.email, subject=subject,
+            tracking_token=tracking_token, status=EmailDeliveryStatus.FAILED,
+            error_message=str(exc),
+        )
         return False
+
+    EmailDeliveryLog.objects.create(
+        contact=contact, recipient_email=contact.email, subject=subject,
+        tracking_token=tracking_token, status=EmailDeliveryStatus.SENT,
+    )
+    InteractionLog.objects.create(
+        contact=contact, user=sender_user, interaction_type=InteractionType.BROADCAST,
+        summary=f"Broadcast received: {subject}",
+        details=f"Campaign sent via segment '{segment.name}'.",
+    )
+    return True
 
 
 @shared_task(base=TrackedTask, bind=True, name="crm.process_email_sequences")
@@ -151,23 +173,27 @@ def process_email_sequences(self):
     from .models import SequenceEnrollment, SequenceEnrollmentStatus
 
     now = timezone.now()
-    due_enrollments = SequenceEnrollment.objects.filter(
-        status=SequenceEnrollmentStatus.ACTIVE,
-        next_send_at__lte=now,
-    ).select_related("sequence", "contact", "lead")
+    due_ids = list(
+        SequenceEnrollment.objects.filter(
+            status=SequenceEnrollmentStatus.ACTIVE,
+            next_send_at__lte=now,
+        ).values_list("pk", flat=True)
+    )
 
-    total_due = due_enrollments.count()
+    total_due = len(due_ids)
     if hasattr(self, "update_job_progress"):
         self.update_job_progress(10, f"Found {total_due} sequence enrollments due for processing.")
 
     processed = 0
     sent_count = 0
-    for enrollment in due_enrollments:
-        processed += 1
-        if _process_single_enrollment(enrollment):
+    for idx, enrollment_id in enumerate(due_ids, 1):
+        was_processed, was_sent = _claim_and_process_enrollment(enrollment_id, now)
+        if was_processed:
+            processed += 1
+        if was_sent:
             sent_count += 1
         if hasattr(self, "update_job_progress") and total_due > 0:
-            percent = int(10 + (processed / total_due) * 85)
+            percent = int(10 + (idx / total_due) * 85)
             self.update_job_progress(percent, f"Processed {processed}/{total_due} enrollments ({sent_count} sent).")
 
     summary_msg = f"Finished sequence processing: {processed} evaluated, {sent_count} emails sent."

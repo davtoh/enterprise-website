@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import (
@@ -50,7 +51,14 @@ class LeadStageUpdateView(CRMBaseView, View):
             })
 
         messages.success(request, _("Lead stage updated successfully to '%s'.") % lead.get_stage_display())
-        return redirect(request.POST.get("next") or reverse("crm:pipeline"))
+        next_url = request.POST.get("next", "")
+        if not next_url or not url_has_allowed_host_and_scheme(
+            url=next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            next_url = reverse("crm:pipeline")
+        return redirect(next_url)
 
 
 # ==============================================================================

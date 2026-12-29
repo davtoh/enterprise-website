@@ -273,3 +273,56 @@ def test_crm_plugin_registration():
     assert len(CRMPlugin.get_menu_items()) == 1
     assert CRMPlugin.get_menu_items()[0].url_name == "crm:dashboard"
     assert "crm.process_email_sequences" in CRMPlugin.get_tasks()
+
+
+@pytest.mark.django_db
+def test_sequence_list_distinct_counts(client, auth_user, test_company):
+    """Multiple steps and enrollments must not inflate annotated counts via JOIN multiplication."""
+    from crm.models import EmailStep, SequenceEnrollment
+
+    client.force_login(auth_user)
+    seq = EmailSequence.objects.create(name="Distinct Count Seq", is_active=True)
+    for num in (1, 2):
+        EmailStep.objects.create(sequence=seq, step_number=num, delay_days=num, subject=f"S{num}", body_template="B")
+    for idx in range(3):
+        contact = Contact.objects.create(
+            first_name=f"C{idx}", last_name="Test", email=f"c{idx}@distinct.example", company=test_company,
+        )
+        SequenceEnrollment.objects.create(sequence=seq, contact=contact)
+
+    resp = client.get(reverse("crm:sequence_list"))
+    assert resp.status_code == 200
+    listed = {item.pk: item for item in resp.context["sequences"]}[seq.pk]
+    assert listed.step_count == 2
+    assert listed.enrollment_count == 3
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad_next", ["https://evil.example/phish", "//evil.example/phish"])
+def test_crm_post_views_reject_unsafe_next_redirects(client, auth_user, test_lead, bad_next):
+    """POST next redirects reject external/scheme-relative URLs and fall back safely."""
+    client.force_login(auth_user)
+
+    lead_resp = client.post(
+        reverse("crm:lead_stage_update", kwargs={"pk": test_lead.pk}),
+        {"stage": LeadStage.CONTACTED, "next": bad_next},
+    )
+    assert lead_resp.status_code == 302
+    assert lead_resp["Location"] == reverse("crm:pipeline")
+
+    seq_resp = client.post(reverse("crm:process_sequences_now"), {"next": bad_next})
+    assert seq_resp.status_code == 302
+    assert seq_resp["Location"] == reverse("crm:sequence_list")
+
+
+@pytest.mark.django_db
+def test_crm_post_views_allow_safe_relative_next_redirect(client, auth_user, test_lead):
+    """Safe same-host relative next URLs are still honored."""
+    client.force_login(auth_user)
+    target = reverse("crm:lead_detail", kwargs={"pk": test_lead.pk})
+    resp = client.post(
+        reverse("crm:lead_stage_update", kwargs={"pk": test_lead.pk}),
+        {"stage": LeadStage.CONTACTED, "next": target},
+    )
+    assert resp.status_code == 302
+    assert resp["Location"] == target

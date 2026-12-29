@@ -223,3 +223,32 @@ def test_product_form_public_fields(test_category):
     assert saved.public_summary == "Edge IoT gateway"
 
 
+@pytest.mark.django_db
+def test_stock_movement_save_rolls_back_on_product_update_failure(test_product, test_location, auth_user, monkeypatch):
+    """If locking/updating Product fails, StockMovement row must roll back atomically."""
+    initial_stock = test_product.current_stock
+    before_count = StockMovement.objects.count()
+    orig_save = Product.save
+
+    def _fail_product_save(self, *args, **kwargs):
+        if kwargs.get("update_fields") == ["current_stock", "updated_at"]:
+            raise RuntimeError("simulated product update failure")
+        return orig_save(self, *args, **kwargs)
+
+    monkeypatch.setattr(Product, "save", _fail_product_save)
+
+    with pytest.raises(RuntimeError, match="simulated product update failure"):
+        StockMovement.objects.create(
+            product=test_product,
+            location=test_location,
+            movement_type=StockMovementType.IN,
+            quantity=10,
+            reference="ROLLBACK-001",
+            created_by=auth_user,
+        )
+
+    assert StockMovement.objects.count() == before_count
+    test_product.refresh_from_db()
+    assert test_product.current_stock == initial_stock
+
+

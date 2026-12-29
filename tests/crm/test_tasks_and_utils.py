@@ -119,3 +119,84 @@ def test_crm_analytics_data(test_lead, test_contact):
     assert "email_stats" in data
     assert data["kpi"]["total_leads"] == 1
     assert data["kpi"]["total_contacts"] == 1
+
+
+@pytest.mark.django_db
+def test_process_email_sequences_locks_and_logs_post_send(test_contact, test_lead, monkeypatch):
+    """Due enrollments are locked with skip_locked=True and logged only after send_mail succeeds."""
+    from unittest.mock import patch
+    from django.db.models import QuerySet
+
+    enrollment = _setup_active_sequence_and_step(test_contact, test_lead)
+    observed = {"logs_during_send": None, "html": "", "lock_kwargs": []}
+    orig_sfu = QuerySet.select_for_update
+
+    def _spy_sfu(self, *args, **kwargs):
+        if self.model is SequenceEnrollment:
+            observed["lock_kwargs"].append(kwargs)
+        return orig_sfu(self, *args, **kwargs)
+
+    def _spy_send_mail(**kwargs):
+        observed["logs_during_send"] = EmailDeliveryLog.objects.filter(enrollment=enrollment).count()
+        observed["html"] = kwargs.get("html_message", "")
+        return 1
+
+    monkeypatch.setattr(QuerySet, "select_for_update", _spy_sfu)
+    with patch("crm.tasks.send_mail", side_effect=_spy_send_mail):
+        result = process_email_sequences()
+
+    assert result == {"processed": 1, "sent": 1}
+    assert any(kw.get("skip_locked") is True for kw in observed["lock_kwargs"])
+    assert observed["logs_during_send"] == 0
+    delivery = EmailDeliveryLog.objects.get(enrollment=enrollment)
+    assert delivery.status == EmailDeliveryStatus.SENT
+    assert str(delivery.tracking_token) in observed["html"]
+
+
+@pytest.mark.django_db
+def test_process_email_sequences_failure_logs_failed_without_advancing(test_contact, test_lead):
+    """send_mail failure records FAILED post-send and leaves enrollment on current step."""
+    from unittest.mock import patch
+
+    enrollment = _setup_active_sequence_and_step(test_contact, test_lead)
+    with patch("crm.tasks.send_mail", side_effect=RuntimeError("SMTP down")):
+        result = process_email_sequences()
+
+    assert result == {"processed": 1, "sent": 0}
+    enrollment.refresh_from_db()
+    assert enrollment.current_step_number == 1
+    assert enrollment.status == SequenceEnrollmentStatus.ACTIVE
+    delivery = EmailDeliveryLog.objects.get(enrollment=enrollment)
+    assert delivery.status == EmailDeliveryStatus.FAILED
+    assert "SMTP down" in delivery.error_message
+
+
+@pytest.mark.django_db
+def test_send_segment_broadcast_post_send_logging(test_contact, auth_user):
+    """Broadcast creates EmailDeliveryLog post-send with matching token for SENT and FAILED."""
+    from unittest.mock import patch
+
+    seg = Segment.objects.create(name="Token Check", filter_rules={"subscribed": True})
+    observed = {"logs_during_send": None, "html": ""}
+
+    def _spy_send_mail(**kwargs):
+        observed["logs_during_send"] = EmailDeliveryLog.objects.filter(contact=test_contact).count()
+        observed["html"] = kwargs.get("html_message", "")
+        return 1
+
+    with patch("crm.tasks.send_mail", side_effect=_spy_send_mail):
+        res = send_segment_broadcast(seg.pk, "OK Subj", "<p>Hi</p>", sender_user_id=auth_user.pk)
+
+    assert res["sent_count"] == 1
+    assert observed["logs_during_send"] == 0
+    ok_log = EmailDeliveryLog.objects.get(contact=test_contact, subject="OK Subj")
+    assert ok_log.status == EmailDeliveryStatus.SENT
+    assert str(ok_log.tracking_token) in observed["html"]
+
+    with patch("crm.tasks.send_mail", side_effect=RuntimeError("relay rejected")):
+        fail_res = send_segment_broadcast(seg.pk, "Fail Subj", "<p>Hi</p>", sender_user_id=auth_user.pk)
+
+    assert fail_res["sent_count"] == 0
+    fail_log = EmailDeliveryLog.objects.get(contact=test_contact, subject="Fail Subj")
+    assert fail_log.status == EmailDeliveryStatus.FAILED
+    assert "relay rejected" in fail_log.error_message
