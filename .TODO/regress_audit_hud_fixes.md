@@ -28,10 +28,10 @@ Verifier: `pytest -q`
 
 ## Milestone 5: Update drifted documentation
 
-- [ ] **docs/config alignment**: Update drifted documentation and environment template files to match `HEAD`:
-  - `documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md`: Document mandatory `X-Tracker-Timestamp` canonical HMAC signing, remove false whitelist session-auth claim, align whitelist ETag/response and gate-access payload schemas (`version_hash`, `server_time`, `contact_id`, `queue_id`, `ENTRY`/`EXIT`, `face`, `access_granted`, `license_plate`), clarify RFC1918/loopback SSRF allowlisting via `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, and refresh stale `271 Tests` count.
-  - `docs/ARCHITECTURE.md`: Remove unconditional `intelligent_tracker_hub.api_urls` claim, resolved secret fallback items, deleted `upload_image_form.html` entry, stale file line counts, and outdated active/deferred roadmap status labels.
-  - `.env.example`: Document `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, `TRACKER_MAX_VIDEO_ARCHIVE_BYTES`, `DB_CONN_MAX_AGE`, `EMAIL_BACKEND`, `EMAIL_HOST`, and `EMAIL_PORT`.
-  - `CHANGELOG.md`: Reconcile the `docker-compose.override.yml` Flower port `5555` note with `docker-compose.override.yml.example`.
+- [x] **docs/config alignment**: Update drifted documentation and environment template files to match `HEAD`:
+  - [x] `documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md`: Document mandatory `X-Tracker-Timestamp` canonical HMAC signing, remove false whitelist session-auth claim, align whitelist ETag/response and gate-access payload schemas (`version_hash`, `server_time`, `contact_id`, `queue_id`, `ENTRY`/`EXIT`, `face`, `access_granted`, `license_plate`), clarify RFC1918/loopback SSRF allowlisting via `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, and refresh stale `271 Tests` count.
+  - [x] `docs/ARCHITECTURE.md`: Remove unconditional `intelligent_tracker_hub.api_urls` claim, resolved secret fallback items, deleted `upload_image_form.html` entry, stale file line counts, and outdated active/deferred roadmap status labels.
+  - [x] `.env.example`: Document `INTELLIGENT_TRACKER_ALLOWED_HOSTS`, `TRACKER_MAX_VIDEO_ARCHIVE_BYTES`, `DB_CONN_MAX_AGE`, `EMAIL_BACKEND`, `EMAIL_HOST`, and `EMAIL_PORT`.
+  - [x] `CHANGELOG.md`: Reconcile the `docker-compose.override.yml` Flower port `5555` note with `docker-compose.override.yml.example`.
 
 Verifier: `pytest -q`

@@ -1,5 +1,16 @@
 # Changelog
 
+## [2026-12-29] docs: Milestone 5: Align drifted docs, .env.example, and Flower note with HEAD
+- **Type**: docs
+- **Summary**: Updated documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md with mandatory X-Tracker-Timestamp canonical HMAC signing, whitelist/access schemas, SSRF allowlist docs, and current test counts; updated docs/ARCHITECTURE.md for completed security_parity_audit_master_roadmap, removed unconditional api_urls and resolved hotspots/dead assets; documented DB_CONN_MAX_AGE, EMAIL_*, INTELLIGENT_TRACKER_ALLOWED_HOSTS, and TRACKER_MAX_VIDEO_ARCHIVE_BYTES in .env.example; reconciled CHANGELOG.md Flower port 5555 note with docker-compose.override.yml.example.
+- **Files** (5):
+  - `.TODO/regress_audit_hud_fixes.md`
+  - `.env.example`
+  - `CHANGELOG.md`
+  - `docs/ARCHITECTURE.md`
+  - `documentation/INTELLIGENT_TRACKER_INTEGRATION_GUIDE.md`
+- **Verification**: pytest -q (635 passed, 103 deselected, 11 subtests passed)
+
 ## [2026-12-29] fix: Step 3 M2: FR escapejs, vault delegation, json_script, CSRF, Nginx headers & hygiene (AUD-10, AUD-11, P2)
 - **Type**: fix
 - **Summary**: Hardened event_detail.html with delegated #archiveVaultBtn handling and createElement/textContent DOM updates; applied |escapejs via trans...as across audited JS/onblur templates and translated hardcoded SOC/CRM/ERP labels; replaced analytics_json|safe with analytics_data|json_script; added explicit CSRF/hx-headers to todo/index.html; removed dead util.js and upload_image_form.html; repeated security headers in Nginx /static/ and /media-files/; fixed PlaceholderManager.restore backreference bug with callable lambda.
@@ -32,7 +43,7 @@
 
 ## [2026-12-28] security: Harden task_runner subprocess execution and 12-Factor config
 - **Type**: security
-- **Summary**: Removed shell=True from task_runner/tasks.py with real monotonic timeouts, bounded output deque, throttled progress broadcasts, and pipe cleanup; removed hardcoded secret/DB/localhost fallbacks from settings, docker-compose.yml, crm/tasks.py, and secret_keys.py (0600 perms); moved Flower port 5555 binding to docker-compose.override.yml; switched CRM broadcast tracking pixel URL to reverse('crm:email_tracking_pixel'); split task_runner view tests to stay under 350L.
+- **Summary**: Removed shell=True from task_runner/tasks.py with real monotonic timeouts, bounded output deque, throttled progress broadcasts, and pipe cleanup; removed hardcoded secret/DB/localhost fallbacks from settings, docker-compose.yml, crm/tasks.py, and secret_keys.py (0600 perms); moved Flower port 5555 binding out of docker-compose.yml (documented as commented example in docker-compose.override.yml.example); switched CRM broadcast tracking pixel URL to reverse('crm:email_tracking_pixel'); split task_runner view tests to stay under 350L.
 - **Files** (9):
   - `crm/tasks.py`
   - `custom_tags/management/commands/secret_keys.py`
@@ -123,21 +134,6 @@
   - `intelligent_tracker_hub/serializers.py`
   - `tests/tracker/test_phase_e5_alignment.py`
 - **Verification**: manage.py check (0 issues); diagnose.py audit PASS on all 5 files; plan_engine.py verify pytest tests/test_intelligent_tracker_hub.py tests/tracker/ (104 passed in 174.90s)
-
-## [2026-12-20] feat: Phase E5 M1: Modularity Paydown & Timestamped HMAC WebhookDispatcher
-- **Type**: feat
-- **Summary**: Split models.py (421L->294L) into models_access.py with zero migration drift, decomposed oversized functions in notifications.py, views.py, api/cameras.py, and api/whitelist_sync.py, added X-Tracker-Timestamp replay validation + WebhookDispatcher in security.py and api/_helpers.py wired across all webhook/sync/access/heartbeat endpoints, and added tests/tracker/test_phase_e5_alignment.py.
-- **Files** (12):
-  - `intelligent_tracker_hub/models.py`
-  - `intelligent_tracker_hub/models_access.py`
-  - `intelligent_tracker_hub/notifications.py`
-  - `intelligent_tracker_hub/views.py`
-  - `intelligent_tracker_hub/security.py`
-  - `intelligent_tracker_hub/api/_helpers.py`
-  - `intelligent_tracker_hub/api/cameras.py`
-  - `intelligent_tracker_hub/api/whitelist_sync.py`
-  - ... (+4 more)
-- **Verification**: pytest tests/test_intelligent_tracker_hub.py tests/tracker/ -v (100 passed); makemigrations --check --dry-run (No changes); diagnose.py audit PASS on all 12 M1 files
 
 ## [2026-11-19] feat: Milestone 18.3: CI Package Build, Executable Docs & Sign-Off
 - **Type**: feat
