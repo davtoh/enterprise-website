@@ -60,6 +60,9 @@ def _apply_django_settings_defaults() -> None:
 
         integrations_settings.INTELLIGENT_TRACKER_SECRET_KEY = default_tracker_key
 
+    # Fast deterministic password hasher for tests (no effect outside pytest).
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
 
 _apply_test_env_defaults()
 
@@ -68,6 +71,35 @@ def pytest_configure(config: pytest.Config) -> None:
     """Ensure deterministic test settings exist before test collection begins."""
     _apply_test_env_defaults()
     _apply_django_settings_defaults()
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Skip re-exported facade test duplicates when their defining module is also collected."""
+    defined_keys = set()
+    for item in items:
+        mod = getattr(item, "module", None)
+        func = getattr(item, "function", None)
+        if mod is not None and func is not None and mod.__name__ == func.__module__:
+            defined_keys.add((func.__module__, func.__qualname__))
+    if not defined_keys:
+        return
+    kept: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        mod = getattr(item, "module", None)
+        func = getattr(item, "function", None)
+        if (
+            mod is not None
+            and func is not None
+            and mod.__name__ != func.__module__
+            and (func.__module__, func.__qualname__) in defined_keys
+        ):
+            deselected.append(item)
+        else:
+            kept.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = kept
 
 
 @pytest.fixture(autouse=True, scope="session")
