@@ -11,6 +11,7 @@ from intelligent_tracker_hub.models import (
     SecurityAuditLog,
 )
 from intelligent_tracker_hub.security import (
+    WebhookDispatcher,
     calculate_hmac_signature,
     verify_hmac_signature,
 )
@@ -124,14 +125,14 @@ def test_webhook_valid_hmac_success(client, test_location):
         },
     }
 
-    raw_body = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_body)
+    raw_body, headers = WebhookDispatcher().sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert resp.status_code == 201
@@ -172,14 +173,14 @@ def test_webhook_with_base64_snapshot_and_site_code(client, test_location):
         "metadata": {"zone_name": "Warehouse Staging Area"},
     }
 
-    raw_body = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_body)
+    raw_body, headers = WebhookDispatcher().sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=f"sha256={sig}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert resp.status_code == 201
@@ -194,14 +195,14 @@ def test_webhook_invalid_payload_returns_400(client):
     url = reverse("intelligent_tracker_api:security_event_webhook")
     # Missing camera_id and invalid event_type
     payload = {"event_type": "NonExistentEventType"}
-    raw_body = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_body)
+    raw_body, headers = WebhookDispatcher().sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert resp.status_code == 400

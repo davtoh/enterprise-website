@@ -16,6 +16,7 @@ class CRMPlugin(AppPlugin):
 
     url_namespace = "crm"
     url_prefix = "crm"
+    public_url_prefixes = ["crm/track"]
 
     menu_items = [
         MenuItemDefinition(

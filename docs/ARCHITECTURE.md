@@ -1,19 +1,22 @@
 # Enterprise Website — System Architecture, Audit & Evolution Blueprint
 
 > **Purpose:** Authoritative architectural reference, empirical audit, and target evolution blueprint for human developers and future AI agents.
-> **Baseline Verified:** 2026-12-19 | **Stack:** Django 5.2.19 LTS, Wagtail 8.1, `wagtail-localize` 1.14.5, `django-unfold` 0.110.1, DRF 3.18.2 (`drf-spectacular`, `django-filter`, `django-import-export`, `django-htmx`), `django-allauth` 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest` (528 passed).
+> **Baseline Verified:** 2026-12-29 | **Stack:** Django 5.2.19 LTS, Wagtail 8.1, `wagtail-localize` 1.14.5, `django-unfold` 0.110.1, DRF 3.18.2 (`drf-spectacular`, `django-filter`, `django-import-export`, `django-htmx`), `django-allauth` 65.22.0, Channels 4.3.2 / Daphne 4.2.3, Celery + Redis, Bootstrap 5.3.3 / Tailwind CDN / Minimal CSS | **Checks:** `manage.py check` (0 issues), `pytest -q` (635 passed / 738 collected), closed `audit_remediation_master_roadmap`, closed `security_parity_audit_master_roadmap`, active `regress_audit_hud_fixes` (M5/5).
 
 ---
 
 ## 1. Current Architecture Snapshot
 
 ### 1.1 Codebase Footprint (`diagnose.py arch-map`)
-- **Files Scanned:** 548 | **Total Lines:** 50,845 | **Django Apps:** 19 internal apps (`enterprise_website/settings/apps.py`) plus standalone CLI package `create_enterprise_site`
+- **Files Scanned:** 595 | **Total Lines:** 59,198 | **Django Apps:** 19 internal apps (`enterprise_website/settings/apps.py`) plus standalone CLI package `create_enterprise_site`
 - **Plan Ledger (`plan_engine.py discover`):**
+  - `.TODO/regress_audit_hud_fixes.md` (active PR #15 CI & regress-audit remediation backlog, M5/5)
+  - `.TODO/security_parity_audit_master_roadmap.md` & Steps 1–3 (`step_1_auth_ssrf_and_12factor_hardening`, `step_2_scaffolding_and_domain_integrity`, `step_3_multitheme_shim_and_hygiene`) (completed)
+  - `.TODO/audit_remediation_master_roadmap.md` & Steps 1–3 (`OBS-001`–`OBS-009` completed)
   - `.TODO/platform_evolution_master_roadmap.md` & Steps 1–5 (Phases 1–5 landed)
   - `.TODO/create_site_scaffolding_wizard.md` & `.TODO/create_enterprise_site_pip_cli.md`
   - `.TODO/multi_theme_architecture_plan.md` & `.TODO/coordinated_framework_upgrade_plan.md`
-  - `.TODO/regress_audit_cleanup.md` (active cleanup backlog)
+  - `.TODO/regress_audit_cleanup.md` (completed cleanup backlog)
 
 | Layer | Applications | Responsibility |
 | :--- | :--- | :--- |
@@ -94,7 +97,7 @@ flowchart TD
 | `user_management` | `location_management`, `timezone_management`, `custom_tags.utils` | `task_runner`, `crm`, `erp`, `intelligent_tracker_hub`, `rest_api` | `AUTH_USER_MODEL = 'user_management.SiteUser'` |
 | `language_management` | `plugin_registry`, `task_runner` (task ref) | Rosetta, global templates | Services: `catalog_engine.py`, `translator.py`; `set_language_and_sync_profile` syncs `SiteUser.preferred_language` |
 | `task_runner` | `plugin_registry`, `user_management`, Celery, Channels | `language_management`, `crm`, `erp` | Tracks `TaskJob` and broadcasts WebSocket progress |
-| `rest_api` | `plugin_registry`, `user_management`, DRF, `drf-spectacular` | `/rest_api/` & `/api/v1/` consumers | `UserViewSet` (`IsAuthenticated` + staff/self queryset); `v1_urls.py` mounts OpenAPI schema, `intelligent_tracker_hub.api_urls`, and `get_active_api_urlpatterns()` |
+| `rest_api` | `plugin_registry`, `user_management`, DRF, `drf-spectacular` | `/rest_api/` & `/api/v1/` consumers | `UserViewSet` (`IsAuthenticated` + staff/self queryset); `v1_urls.py` mounts OpenAPI schema and `*get_active_api_urlpatterns()` |
 | `crm` | `plugin_registry`, `task_runner`, `location_management`, `user_management` | `intelligent_tracker_hub`, `home`, `erp` | `Contact` stores physical access & face embedding fields; module-level `SecurityClearance` / `PresenceStatus` |
 | `erp` | `plugin_registry`, `task_runner`, `user_management`, `crm`, ReportLab | `home` (`ProductsView`), `cms` | Atomic `StockMovement`, `Invoice` + ReportLab PDF |
 | `intelligent_tracker_hub` | `plugin_registry`, `location_management`, `video_gallery`, `crm`, `user_management` | Edge AI Vision Microservice (`intelligent-tracker`) | Shared HMAC/audit helpers in `api/_helpers.py`; separate `/api/v1/` HMAC API |
@@ -111,32 +114,67 @@ flowchart TD
 | Status / Severity | Area / File | Verified Finding | Current State / Remaining Remediation |
 | :--- | :--- | :--- | :--- |
 | **RESOLVED (Security)** | `rest_api/views.py#L8-L22`, `rest_api/serializers.py`, `rest_api/urls.py` | `UserViewSet` previously lived in `urls.py` and exposed `SiteUser` fields anonymously. | Extracted into `views.py`/`serializers.py`; `UserViewSet` now enforces `IsAuthenticated` with staff/self-only queryset. Global `DEFAULT_PERMISSION_CLASSES` in `settings/integrations.py#L72-L74` remains `DjangoModelPermissionsOrAnonReadOnly`. |
-| **PARTIALLY RESOLVED (Secret Hygiene)** | `templates/partials/scripts.html`, `enterprise_website/settings/base.py`, `integrations.py`, `docker-compose.yml` | Commented Google Maps API key removed from `templates/partials/scripts.html` (24L). | Fallback `SECRET_KEY`, `INTELLIGENT_TRACKER_SECRET_KEY`, `DB_PASSWORD`, and `keys.json` loading remain in `settings/base.py`, `settings/integrations.py`, and `docker-compose.yml`; scaffolding defaults in `plugin_registry/scaffolding/settings_renderers.py` now use pure `os.getenv(..., '')`. |
+| **RESOLVED (Secret Hygiene)** | `templates/partials/scripts.html`, `enterprise_website/settings/base.py`, `integrations.py`, `docker-compose.yml` | Commented Google Maps API key and hardcoded secret/DB defaults previously remained across settings and Compose. | Commented key removed from `scripts.html` (24L); `settings/base.py` and `settings/integrations.py` fail closed to `""` when env/`keys.json` unset; `docker-compose.yml` requires `${SECRET_KEY:?...}`, `${DB_NAME:?...}`, `${DB_USER:?...}`, `${DB_PASSWORD:?...}` and sets `INTELLIGENT_TRACKER_SECRET_KEY=${INTELLIGENT_TRACKER_SECRET_KEY:-}`; `plugin_registry/scaffolding/` emits clean env-driven defaults. |
 | **RESOLVED (Flow)** | `home/views.py#L65-L89` & `home/services.py#L100-L123` | `ContactView.post` previously dropped submitted payloads. | Wired to `ingest_website_contact_submission(...)` to atomically upsert `crm.Contact` (normalized lowercase email), create `crm.Lead` (`LeadSource.WEBSITE`) + `crm.InteractionLog`, and create a follow-up `todo.Todo`. |
-| **MOSTLY RESOLVED (Dead View)** | `user_management/views.py` (190L) | Broken unrouted `upload_pic` view previously remained in `views.py`. | `upload_pic` removed; orphaned `user_management/templates/user_management/upload_image_form.html` still remains on disk. |
+| **RESOLVED (Dead View)** | `user_management/views.py` (190L) | Broken unrouted `upload_pic` view previously remained in `views.py`. | Both `upload_pic` and orphaned `user_management/templates/user_management/upload_image_form.html` have been removed. |
 | **RESOLVED (CMS / Menu)** | `menu_management/context_processors.py`, theme headers, `cms/` | Uncached menus, 2-level cap, non-clickable dropdown parents, and no dynamic CMS/blog. | Uses `get_cached_menu_tree` with versioned invalidation; headers support clickable parents + 2-level dropdowns + `section_sidebar`; dynamic multilingual pages/blog backed by Wagtail 8.1 + `wagtail-localize`. |
 | **RESOLVED (i18n / Dead Code)** | `webprogram/views.py` (15L) | Hardcoded Japanese string and unrouted dead `index2` view. | `index2` removed; title wrapped in `_("Brython WebProgram")`. |
-| **PARTIALLY RESOLVED (Routing & Coupling)** | `timezone_management/urls.py`, `custom_tags/templatetags/present.py`, `language_management/views.py`, `language_management/models.py` | Missing `app_name`, `present.py` polling coupling, unused import in `language_management/views.py`, unused `LayoutLanguages`. | `app_name = 'timezone_management'` added (with root fallback alias in `enterprise_website/urls.py`); `present.py` delegates to `polls.templatetags.poll_tags`; unused import removed. `LayoutLanguages` + `LayoutLanguagesForm` remain in `language_management/models.py#L7-L25`. |
+| **RESOLVED (Routing & Coupling)** | `timezone_management/urls.py`, `custom_tags/templatetags/present.py`, `language_management/views.py`, `language_management/models.py` | Missing `app_name`, `present.py` polling coupling, unused import in `language_management/views.py`, unused `LayoutLanguages`. | `app_name = 'timezone_management'` added (with root fallback alias in `enterprise_website/urls.py`); `present.py` delegates to `polls.templatetags.poll_tags`; unused import removed; `LayoutLanguages` + `LayoutLanguagesForm` removed in `0002_delete_layoutlanguages.py`. |
 | **LOW (Packaging / Static Debt)** | `polls/` (`setup.py`, `MANIFEST.in`, `README.rst`), `templates/base.html`, `static/js/vendor/` | Legacy tutorial packaging files remain in `polls/`; root `templates/base.html` and third-party minified vendor bundles remain. | Exclude/ignore third-party minified bundles in `static/js/vendor/` during scans, archive `polls` packaging remnants, and retire unused legacy `templates/base.html` once verified unreferenced. |
 
-### 2.2 Modularity Budget Hotspots (`diagnose.py arch-map --full`)
+### 2.2 Modularity Budget Hotspots (`diagnose.py audit` / `arch-map`)
+- **Static Audit Summary (2026-12-27):** **29 findings** (`20` function budget overruns, `6` class budget overruns, `3` file budget overruns; `ruff`/`mypy` not installed in `.venv`).
 - **Files >= 500L (HARD):** 5 vendor/theme static files (`static/css/main.css` 4025L, `static/js/slick.js` 2892L, `static/scss/bootstrap/_variables.scss` 894L, `static/scss/theme/_reset.scss` 748L, `static/css/linearicons.css` 536L). `intelligent_tracker_hub/templates/intelligent_tracker_hub/dashboard.html` is resolved (now **12L**).
-- **Files 350-499L (WARN):** `static/scss/bootstrap/_reboot.scss` (482L), `intelligent_tracker_hub/models.py` (421L), `language_management/services/translator.py` (419L), `erp/templates/erp/dashboard.html` (410L), `home/templates/home/index.html` (396L), `task_runner/templates/task_runner/job_list.html` (357L), `static/css/magnific-popup.css` (351L).
-- **Classes > 12 Methods:** `language_management/management/commands/auto_translate.py::Command` (15 methods, 259L).
-- **Functions > 40L (30 total, down from 39):** Resolved via decomposition: `erp/pdf.py::generate_invoice_pdf` (26L), `menu_management/sync.py::sync_plugin_menus` (file 145L), and edge API handlers extracted to shared `intelligent_tracker_hub/api/_helpers.py`. Top remaining offenders:
-  - `crm/tasks.py::process_email_sequences` (137L)
-  - `crm/utils.py::get_crm_analytics_data` (116L)
-  - `language_management/services/catalog_engine.py::process_catalog` (115L)
-  - `intelligent_tracker_hub/api/whitelist_sync.py::get` (113L)
-  - `language_management/management/commands/auto_translate.py::handle` (110L)
-  - `intelligent_tracker_hub/api/cameras.py::post` (103L)
-  - `intelligent_tracker_hub/views.py::get_context_data` (101L)
-  - `intelligent_tracker_hub/api/streaming.py::generate_synthetic_mjpeg_stream` (89L)
-- **Unused Imports:** Reported across **49 files** (down from 54; `enterprise_website/urls.py`, `home/views.py`, and `language_management/views.py` cleaned; `intelligent_tracker_hub/views.py` still retains unused imports).
+- **Files 350-499L (WARN):** `language_management/services/translator.py` (419L), `tests/test_theme_management.py` (373L), plus vendor/template files (`_reboot.scss`, `erp/dashboard.html`, `home/index.html`, `job_list.html`, `magnific-popup.css`). (`tests/test_task_runner.py` is now **290L**.)
+- **Classes > 12 Methods (6):** `language_management/management/commands/auto_translate.py::Command` (15 methods) and 5 test classes (`TestLanguageManagement`, `TestPollsApp`, `TestThemeManagement`, `TestTodoApp`, `TestUserAuthentication`).
+- **Functions > 40L (re-verified subset):** Resolved via decomposition: `erp/pdf.py::generate_invoice_pdf`, `menu_management/sync.py::sync_plugin_menus`, `intelligent_tracker_hub/views.py::get_context_data` (file now **308L**), `intelligent_tracker_hub/api/cameras.py::post` (34L), `intelligent_tracker_hub/api/whitelist_sync.py::get` (32L), `intelligent_tracker_hub/api/streaming.py::generate_synthetic_mjpeg_stream` (18L), `crm/tasks.py` (235L, 0 smells — `process_email_sequences` & `send_segment_broadcast` split), `custom_tags/management/commands/secret_keys.py` (187L, 0 smells), `task_runner/tasks.py` (318L, 0 smells), and `task_runner/views.py` (137L, 0 smells). Remaining top offenders include:
+  - `crm/utils.py::get_crm_analytics_data` (100L) & `render_email_content` (44L)
+  - `language_management/management/commands/auto_translate.py::handle` (94L) & `add_arguments` (59L)
+  - `language_management/services/catalog_engine.py::process_catalog` (93L)
+  - `location_management/management/commands/download_geodata.py::handle` (64L)
+  - `erp/tasks.py::check_low_stock_alerts` (55L) & `send_invoice_email` (47L)
+  - `language_management/services/translator.py::translate_batch` (46L)
+- **Unused Imports:** `intelligent_tracker_hub/views.py` is now clean (0 unused imports); 10+ other modules still retain unused imports (`crm/utils.py`, `crm/views/*.py`, `erp/views/*.py`, `erp/utils.py`, `translator.py`, `timezone_management/models.py`).
+
+### 2.3 Live Runtime, Security & Multi-Theme Audit (2026-12-26) — **COMPLETED**
+
+All 9 product-repo observations (`OBS-001`–`OBS-009`) were remediated and resolved via `.TODO/audit_remediation_master_roadmap.md` (`3/3` child plans completed: `9c63d27`, `3bcea6f`, `8091a9f`):
+- **Completed (`step_1_asgi_runtime_and_security_hardening`):** Async MJPEG/video stream generators, `416` invalid `Range`, 100 MiB archive cap, staff auth on `CameraViewSet`/`VisitorAccessLogViewSet`/`SecurityEventViewSet`/`SecurityAuditLogViewSet`/`VideoEvidenceArchiveApiView`, staff-only `TaskProgressConsumer`, unified ASGI `websocket` routing, SQLite WAL/timeout + Postgres `CONN_MAX_AGE`, and `django.request` console ERROR logging (`OBS-009`).
+- **Completed (`step_2_multitheme_ui_remediation`):** Bootstrap 5, Tailwind, and Minimal header alignment/overflow fixes, dropdown anchoring, mobile collapse, and `.btn-hero-cta:hover` contrast (`OBS-001`–`OBS-006`).
+- **Completed (`step_3_media_tracker_and_hygiene`):** Triple `Referrer-Policy: strict-origin-when-cross-origin` for YouTube embeds (`OBS-008`), `INTELLIGENT_TRACKER_BASE_URL` env config & retry UX without permanent `?mock=1` lock-in (`OBS-007`), and `LayoutLanguages` removal.
+- **Cross-Repo Open (`OBS-010`, `triaged`):** DevTools HUD `Record`/`Perf` state resets on Django MPA navigations. Per the 1-Repo-Per-Plan Placement Rule, remediation belongs in the skills repo (`Related plan (skills repo): hud_mpa_session_persistence`); this repo re-syncs `_diagnostics_vendor/` afterward.
+
+### 2.4 Cross-Layer Security, Scaffolding & Multi-Theme Audit (2026-12-27) — **COMPLETED**
+
+Deep 3-layer audit findings tracked and completed under `.TODO/security_parity_audit_master_roadmap.md` (`3/3` child plans completed):
+
+- **Completed — Track 1: P0/P1 Auth, API, SSRF, `task_runner` & 12-Factor (`step_1_auth_ssrf_and_12factor_hardening`):**
+  - `AUD-01` (P0): `UserViewSet` / `UserSerializer` hardened (`is_staff`/`is_superuser` read-only, admin-restricted writes).
+  - `AUD-02` (P0): `settings/integrations.py` fails closed to `""` for `INTELLIGENT_TRACKER_SECRET_KEY`.
+  - `AUD-03` (P0): Staff-zone views (`crm`, `erp`, `intelligent_tracker_hub`) enforce `is_staff`; `PluginGatingMiddleware` enforces `AppPlugin.requires_staff`.
+  - `AUD-04` (P0): `LiveStreamProxyApiView`, `LiveTelemetryStreamApiView`, `SecurityStatsApiView`, and `TaskJobStatusAPIView` require staff authentication.
+  - `AUD-08` (P1): SSRF protection centralized in `intelligent_tracker_hub/api/_ssrf.py` (with explicit `INTELLIGENT_TRACKER_ALLOWED_HOSTS` opt-in for trusted LAN trackers and redirect blocking) and pre-connect redirect validation in `create_enterprise_site/fetcher.py`.
+  - `AUD-09` (P1): Mandatory `X-Tracker-Timestamp` canonical HMAC signing across webhook, access ingest, and whitelist sync; upload extension/MIME/size validation in `video_evidence.py`.
+  - `AUD-12` (P1): Hardcoded secret/DB/endpoint fallbacks removed from `settings/base.py`, `integrations.py`, `docker-compose.yml` (Flower port moved out of base file; commented example in `docker-compose.override.yml.example`), `secret_keys.py`, and `crm/tasks.py`.
+  - `AUD-13` (P1): `task_runner/tasks.py` refactored without `shell=True`, with monotonic timeouts, bounded output deque, throttled broadcasts, and pipe cleanup.
+  - `AUD-14` (P1): `rest_api/v1_urls.py` mounts plugin APIs exclusively via `*get_active_api_urlpatterns()`.
+- **Completed — Track 2: Scaffolding Parity & ERP/CRM Data Integrity (`step_2_scaffolding_and_domain_integrity`):**
+  - `AUD-05` (P0): `settings_renderers.py` emits `theme_management.loaders.ThemeTemplateLoader`.
+  - `AUD-06` (P0): `home/views.py` guards optional `erp` and `cms` imports with `apps.is_installed(...)`.
+  - `AUD-15` (P1): Atomic `StockMovement.save`/`Invoice.save`, `process_email_sequences` locking, `SequenceListView` `distinct=True`, and validated `next` redirects.
+  - `AUD-16` (P1): Scaffolding parity synced with live Celery Beat task names, `SECURE_REFERRER_POLICY`, SQLite WAL/`CONN_MAX_AGE`, `AutoField`, `humanize`, `routable_page`, `i18n`, `unfold.contrib.*`, `INTELLIGENT_TRACKER_*`, and `LOGGING`.
+- **Completed — Track 3: Multi-Theme Interactive Shim, FR `|escapejs`, Delegation & Hygiene (`step_3_multitheme_shim_and_hygiene`):**
+  - `AUD-07` (P0): Lightweight Vanilla/Alpine compatibility shim + `@layer adapter` CSS enables `data-bs-toggle` modals/dropdowns/collapse in `tailwind` and `minimal`.
+  - `AUD-10` (P1): `|escapejs` applied to `{% trans %}` strings embedded in JS literals.
+  - `AUD-11` (P1): `#archiveVaultBtn` delegated handler and safe DOM text updates.
+  - Dead assets cleaned up (`templates/partials/util.js` and `user_management/templates/user_management/upload_image_form.html` deleted); remaining P2 hygiene tracked incrementally.
 
 ---
 
 ## 3. Target Objective for Future Agents
+
+> [!NOTE]
+> **Status Update (2026-12-29):** Phases 1–5 of `platform_evolution_master_roadmap`, `OBS-001`–`OBS-009` (`audit_remediation_master_roadmap`), and Tracks 1–3 (`security_parity_audit_master_roadmap`) **have landed**. Active PR #15 CI & regress-audit cleanup is tracked in `.TODO/regress_audit_hud_fixes.md`. Sections 3–8 below remain as historical architectural intent and decision records.
 
 ### 3.1 Core Problem to Solve
 Today, `enterprise_website` is a **well-engineered infrastructure shell hosting disconnected vertical apps**:
@@ -237,6 +275,9 @@ All 6 design-tree branches have been resolved with the user and form the binding
 ---
 
 ## 8. Recommended Phased Roadmap for Future Agents
+
+> [!NOTE]
+> **Completed:** Phases 1–5 below have landed under `.TODO/platform_evolution_master_roadmap.md`, `OBS-001`–`OBS-009` closed under `.TODO/audit_remediation_master_roadmap.md`, and Tracks 1–3 closed under `.TODO/security_parity_audit_master_roadmap.md`. Active remediation is tracked in `.TODO/regress_audit_hud_fixes.md`.
 
 > Execute strictly one milestone at a time via `/plan` / `plan_engine.py`, keeping new modules <= 350 lines and functions <= 40 lines, and running `pytest` + `diagnose.py` verification at every gate.
 

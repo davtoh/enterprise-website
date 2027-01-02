@@ -1,7 +1,7 @@
 import json
 import uuid
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -11,7 +11,11 @@ from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
 
 from location_management.models import Location
-from .api._telemetry import is_remote_edge_url
+from .api._telemetry import (
+    build_tracker_status_summary,
+    get_tracker_base_url,
+    is_remote_edge_url,
+)
 from .models import (
     Camera,
     CameraStatus,
@@ -73,14 +77,15 @@ def _get_dashboard_cameras(site_id_int: int | None) -> tuple[list[Camera], int]:
         qs = qs.filter(site_id=site_id_int)
     cameras_list = list(qs)
     if not cameras_list and not Camera.objects.exists():
+        base_url = get_tracker_base_url()
         default_cam = Camera.objects.create(
             camera_id="cam-north-gate-01",
             name=_("North Perimeter Gate"),
-            stream_url="mock://",
-            status=CameraStatus.ONLINE,
+            stream_url="" if base_url else "mock://",
+            status=CameraStatus.OFFLINE if base_url else CameraStatus.ONLINE,
             fps=30,
             resolution="1920x1080",
-            last_heartbeat=timezone.now(),
+            last_heartbeat=None if base_url else timezone.now(),
         )
         cameras_list = [default_cam]
     online = sum(1 for c in cameras_list if c.is_alive or c.status == CameraStatus.ONLINE)
@@ -95,7 +100,15 @@ def _get_recent_access_logs(site_id_int: int | None) -> list[VisitorAccessLog]:
     return list(qs.order_by("-timestamp")[:10])
 
 
-class SecurityDashboardView(LoginRequiredMixin, TemplateView):
+class SecurityStaffRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Restrict Security Hub views to active staff users."""
+
+    def test_func(self):
+        user = self.request.user
+        return bool(user.is_active and user.is_staff)
+
+
+class SecurityDashboardView(SecurityStaffRequiredMixin, TemplateView):
     """
     Central Security Operations Center (SOC) dashboard.
     Visualizes edge AI spatial security events, multi-camera live video matrix, and telemetry metrics.
@@ -112,6 +125,7 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
         events_qs = _build_filtered_events_qs(params, site_id_int)
         page_obj = Paginator(events_qs, 15).get_page(params.get("page", 1))
         cameras_list, cameras_online = _get_dashboard_cameras(site_id_int)
+        tracker_status = build_tracker_status_summary(cameras_list)
 
         ctx.update(_compute_event_kpis())
         ctx.update(
@@ -122,6 +136,9 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
                 "cameras_online": cameras_online,
                 "cameras_total": len(cameras_list),
                 "active_cameras": len(cameras_list),
+                "tracker_status": tracker_status,
+                "tracker_base_url": tracker_status["base_url"],
+                "tracker_configured": tracker_status["base_url_configured"],
                 "recent_access_logs": _get_recent_access_logs(site_id_int),
                 "event_types": SecurityEventType.choices,
                 "severities": SecuritySeverity.choices,
@@ -138,7 +155,7 @@ class SecurityDashboardView(LoginRequiredMixin, TemplateView):
         return ctx
 
 
-class SecurityEventDetailView(LoginRequiredMixin, DetailView):
+class SecurityEventDetailView(SecurityStaffRequiredMixin, DetailView):
     """
     Detailed inspection view for an individual spatial security event with evidence snapshot and telemetry metadata.
     """
@@ -155,7 +172,7 @@ class SecurityEventDetailView(LoginRequiredMixin, DetailView):
         return ctx
 
 
-class SecurityEventResolveView(LoginRequiredMixin, View):
+class SecurityEventResolveView(SecurityStaffRequiredMixin, View):
     """
     Operator action to acknowledge and resolve a security event.
     """
@@ -168,7 +185,7 @@ class SecurityEventResolveView(LoginRequiredMixin, View):
         return redirect("intelligent_tracker_hub:event_detail", event_id=event.event_id)
 
 
-class SecurityAuditLogListView(LoginRequiredMixin, ListView):
+class SecurityAuditLogListView(SecurityStaffRequiredMixin, ListView):
     """
     Audit trail view of webhook requests and HMAC signature validation logs.
     """
@@ -223,7 +240,7 @@ def _create_simulated_event(post_data) -> SecurityEvent:
     return event
 
 
-class SecurityMockDispatchView(LoginRequiredMixin, View):
+class SecurityMockDispatchView(SecurityStaffRequiredMixin, View):
     """
     Developer/Operator helper tool to simulate an edge AI vision alert payload locally with HMAC signing.
     """
@@ -245,7 +262,8 @@ def _upsert_camera_from_post(post_data) -> tuple[Camera | None, bool, str]:
     """Validate POST payload and create or update a Camera configuration."""
     camera_id = (post_data.get("camera_id") or "").strip()
     name = (post_data.get("name") or "").strip()
-    stream_url = (post_data.get("stream_url") or "mock://").strip()
+    raw_stream_url = (post_data.get("stream_url") or "").strip()
+    stream_url = raw_stream_url if raw_stream_url else ("" if get_tracker_base_url() else "mock://")
     if not camera_id or not name:
         return None, False, _("Camera ID and name are required.")
     if not _is_valid_camera_stream_url(stream_url):
@@ -274,7 +292,7 @@ def _upsert_camera_from_post(post_data) -> tuple[Camera | None, bool, str]:
     return camera, created, ""
 
 
-class CameraUpsertView(LoginRequiredMixin, View):
+class CameraUpsertView(SecurityStaffRequiredMixin, View):
     """In-page SOC modal handler to register or update an edge camera node."""
 
     def post(self, request):

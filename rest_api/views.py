@@ -11,6 +11,12 @@ class UserViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def get_permissions(self):
+        """Allow authenticated reads on self; restrict mutations to admin/staff users."""
+        if self.request.method in permissions.SAFE_METHODS:
+            return [permissions.IsAuthenticated()]
+        return [permissions.IsAuthenticated(), permissions.IsAdminUser()]
+
     def get_queryset(self):
         """Return all users for staff; restrict standard users to their own record."""
         user_model = get_user_model()

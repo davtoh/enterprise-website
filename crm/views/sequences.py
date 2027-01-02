@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import (
@@ -25,8 +26,8 @@ class SequenceListView(CRMBaseView, ListView):
 
     def get_queryset(self):
         return EmailSequence.objects.annotate(
-            step_count=Count("steps"),
-            enrollment_count=Count("enrollments"),
+            step_count=Count("steps", distinct=True),
+            enrollment_count=Count("enrollments", distinct=True),
         ).order_by("name")
 
 
@@ -149,5 +150,12 @@ class ProcessSequencesNowView(CRMBaseView, View):
             request,
             _("Email sequence dispatch task launched (Task ID: %s).") % task_id,
         )
-        return redirect(request.POST.get("next") or reverse("crm:sequence_list"))
+        next_url = request.POST.get("next", "")
+        if not next_url or not url_has_allowed_host_and_scheme(
+            url=next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            next_url = reverse("crm:sequence_list")
+        return redirect(next_url)
 

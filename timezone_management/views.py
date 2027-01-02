@@ -10,6 +10,7 @@ except ImportError:
     pytz = None
 
 from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from .models import TimeZone
 
@@ -51,7 +52,14 @@ def set_timezone(request):
             if request.user.timezone_id != tz_obj.pk:
                 request.user.timezone = tz_obj
                 request.user.save(update_fields=['timezone'])
-        return redirect(request.POST.get('next', '/'))
+        next_url = request.POST.get("next", "")
+        if not next_url or not url_has_allowed_host_and_scheme(
+            url=next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            next_url = "/"
+        return redirect(next_url)
     else:
         return render(request, 'timezone_management/select.html', {'timezones': get_all_timezones()})
 

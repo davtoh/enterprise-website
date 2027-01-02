@@ -1,10 +1,11 @@
 {% load i18n %}
-<div class="position-relative d-inline-flex" x-data="{ open: false }">
+<div class="minimal-dropdown position-relative d-inline-flex flex-shrink-0" x-data="{ open: false }">
   <button 
     @click="open = !open" 
     @click.away="open = false" 
     type="button" 
-    class="btn btn-outline small py-1 px-2"
+    class="btn btn-outline small py-1 px-2 text-nowrap"
+    :aria-expanded="open.toString()"
     title="{% trans 'Switch CSS Framework' %}">
     <i class="{{ current_theme_icon }}"></i>
     <span>{{ current_theme_label }}</span>

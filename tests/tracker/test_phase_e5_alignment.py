@@ -3,6 +3,7 @@ import json
 from unittest.mock import MagicMock, patch
 import pytest
 from django.core import mail
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -55,7 +56,7 @@ def test_is_timestamp_within_window_boundaries():
 
 
 def test_verify_timestamped_hmac_modes():
-    """Validates canonical timestamped, legacy body-only, and rejects expired replays or tampering."""
+    """Validates canonical timestamped HMAC and rejects missing, body-only, stale, or tampered inputs."""
     secret = "e5-unit-test-secret"
     payload = b'{"event_type":"IntrusionAlert"}'
     fresh_ts = timezone.now().astimezone(dt_timezone.utc).isoformat()
@@ -66,8 +67,8 @@ def test_verify_timestamped_hmac_modes():
     stale_sig = calculate_timestamped_hmac(payload, stale_ts, secret=secret)
 
     assert verify_timestamped_hmac(payload, f"sha256={canonical_sig}", fresh_ts, secret=secret) is True
-    assert verify_timestamped_hmac(payload, body_sig, "", secret=secret) is True
-    assert verify_timestamped_hmac(payload, body_sig, fresh_ts, secret=secret) is True
+    assert verify_timestamped_hmac(payload, body_sig, "", secret=secret) is False
+    assert verify_timestamped_hmac(payload, body_sig, fresh_ts, secret=secret) is False
     assert verify_timestamped_hmac(payload, stale_sig, stale_ts, secret=secret) is False
     assert verify_timestamped_hmac(b'{"tampered":true}', canonical_sig, fresh_ts, secret=secret) is False
 
@@ -220,13 +221,17 @@ def test_send_visitor_arrival_notification_helpers(test_location, test_contacts)
 
 
 def test_edge_telemetry_url_validation_and_metadata_guard():
-    """Allows HTTP(S) edge URLs and blocks mock or cloud-metadata targets."""
-    assert is_remote_edge_url("http://192.168.10.20:8000/live/cam-01/") is True
+    """Blocks private/mock/metadata targets by default and allows explicitly allowlisted LAN hosts."""
+    assert is_remote_edge_url("http://192.168.10.20:8000/live/cam-01/") is False
     assert is_remote_edge_url("mock://") is False
     assert is_remote_edge_url("http://169.254.169.254/latest/meta-data/") is False
     assert is_remote_edge_url("http://metadata.google.internal/computeMetadata/v1/") is False
-    cam = hub_models.Camera(camera_id="cam-e5-url", stream_url="http://edge.local:8080/stream/1")
-    assert build_edge_telemetry_url(cam) == "http://edge.local:8080/api/cameras/cam-e5-url/telemetry"
+    with override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.10.20", "edge.local"]):
+        assert is_remote_edge_url("http://192.168.10.20:8000/live/cam-01/") is True
+        assert is_remote_edge_url("http://169.254.169.254/latest/meta-data/") is False
+        assert is_remote_edge_url("http://metadata.google.internal/computeMetadata/v1/") is False
+        cam = hub_models.Camera(camera_id="cam-e5-url", stream_url="http://edge.local:8080/stream/1")
+        assert build_edge_telemetry_url(cam) == "http://edge.local:8080/api/cameras/cam-e5-url/telemetry"
 
 
 def _sample_edge_telemetry_payload() -> dict:
@@ -248,8 +253,9 @@ def _sample_edge_telemetry_payload() -> dict:
 
 
 @pytest.mark.django_db
-def test_live_telemetry_proxies_edge_payload(client, test_location):
+def test_live_telemetry_proxies_edge_payload(client, auth_user, test_location):
     """Proxies and normalizes upstream edge GET /api/cameras/<id>/telemetry payloads."""
+    client.force_login(auth_user)
     hub_models.Camera.objects.create(
         camera_id="cam-e5-edge", name="Edge Rest Cam", site=test_location,
         stream_url="http://192.168.10.20:8000/live/cam-e5-edge/",
@@ -258,10 +264,17 @@ def test_live_telemetry_proxies_edge_payload(client, test_location):
     edge_resp = MagicMock(status_code=200)
     edge_resp.json.return_value = _sample_edge_telemetry_payload()
     url = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": "cam-e5-edge"})
-    with patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=edge_resp) as mock_get:
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.10.20"]),
+        patch("intelligent_tracker_hub.api.streaming.requests.get", return_value=edge_resp) as mock_get,
+    ):
         resp = client.get(url)
     assert resp.status_code == 200
-    mock_get.assert_called_once_with("http://192.168.10.20:8000/api/cameras/cam-e5-edge/telemetry", timeout=1.5)
+    mock_get.assert_called_once_with(
+        "http://192.168.10.20:8000/api/cameras/cam-e5-edge/telemetry",
+        timeout=1.5,
+        allow_redirects=False,
+    )
     body = resp.json()
     assert body["source"] == "edge-proxy" and body["fps"] == 28 and body["resolution"] == "2560x1440"
     assert body["tripwires"] == [{"name": "North Line", "crossings": 2}]
@@ -272,8 +285,9 @@ def test_live_telemetry_proxies_edge_payload(client, test_location):
 
 
 @pytest.mark.django_db
-def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, test_location):
+def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, auth_user, test_location):
     """Falls back to synthetic telemetry on upstream timeout or explicit ?mock=1."""
+    client.force_login(auth_user)
     hub_models.Camera.objects.create(
         camera_id="cam-e5-fb",
         name="Fallback Cam",
@@ -282,7 +296,10 @@ def test_live_telemetry_falls_back_on_timeout_and_mock_param(client, test_locati
         status=hub_models.CameraStatus.ONLINE,
     )
     url = reverse("intelligent_tracker_api:camera_telemetry_live", kwargs={"camera_id": "cam-e5-fb"})
-    with patch("intelligent_tracker_hub.api.streaming.requests.get", side_effect=TimeoutError("edge down")):
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.10.21"]),
+        patch("intelligent_tracker_hub.api.streaming.requests.get", side_effect=TimeoutError("edge down")),
+    ):
         resp = client.get(url)
     assert resp.status_code == 200
     data = resp.json()

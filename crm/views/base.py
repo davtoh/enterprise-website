@@ -1,7 +1,6 @@
 import base64
-import json
 from decimal import Decimal
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Sum
 from django.http import HttpResponse, JsonResponse
 from django.views import View
@@ -18,9 +17,12 @@ from ..models import (
 from ..utils import get_crm_analytics_data
 
 
-class CRMBaseView(LoginRequiredMixin):
-    """Base mixin for CRM views enforcing authentication."""
-    pass
+class CRMBaseView(LoginRequiredMixin, UserPassesTestMixin):
+    """Base mixin for CRM views enforcing active staff authentication."""
+
+    def test_func(self):
+        user = self.request.user
+        return bool(user.is_active and user.is_staff)
 
 
 # ==============================================================================
@@ -92,7 +94,7 @@ class AnalyticsView(CRMBaseView, TemplateView):
         ctx = super().get_context_data(**kwargs)
         data = get_crm_analytics_data()
         ctx["kpi"] = data["kpi"]
-        ctx["analytics_json"] = json.dumps(data)
+        ctx["analytics_data"] = data
         return ctx
 
 

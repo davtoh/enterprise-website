@@ -59,10 +59,61 @@ class TaskJobStatusAPIView(View):
     """JSON status endpoint for polling fallbacks and programmatic status queries."""
 
     def get(self, request, task_id, *args, **kwargs):
+        user = request.user
+        if not (user.is_authenticated and user.is_active and user.is_staff):
+            return JsonResponse({"error": _("Forbidden")}, status=403)
         job = TaskJob.objects.filter(task_id=task_id).first()
         if not job:
             return JsonResponse({"error": _("Task not found")}, status=404)
         return JsonResponse(job.to_dict())
+
+
+def _dispatch_auto_translate(request, task_id: str) -> None:
+    """Create TaskJob and enqueue auto-translation background task."""
+    lang = request.POST.get("lang") or None
+    backend = request.POST.get("backend", "mymemory")
+    max_entries = request.POST.get("max_entries")
+    max_val = int(max_entries) if max_entries and max_entries.isdigit() else None
+    TaskJob.objects.create(
+        task_id=task_id,
+        name=f"Auto-Translate ({lang or 'all'}, {backend})",
+        status=TaskJob.Status.PENDING,
+        created_by=request.user,
+    )
+    run_auto_translate.apply_async(
+        kwargs={"lang": lang, "backend": backend, "max_entries": max_val},
+        task_id=task_id,
+    )
+    messages.success(request, _("Auto-translate task queued successfully."))
+
+
+def _dispatch_collectstatic(request, task_id: str) -> None:
+    """Create TaskJob and enqueue collectstatic background task."""
+    TaskJob.objects.create(
+        task_id=task_id,
+        name="Collect Static Files",
+        status=TaskJob.Status.PENDING,
+        created_by=request.user,
+    )
+    run_collectstatic.apply_async(task_id=task_id)
+    messages.success(request, _("Collectstatic task queued successfully."))
+
+
+def _dispatch_external_script(request, task_id: str) -> bool:
+    """Validate command, create TaskJob, and enqueue external script task."""
+    cmd = request.POST.get("command", "").strip()
+    if not cmd:
+        messages.error(request, _("Please provide a command to run."))
+        return False
+    TaskJob.objects.create(
+        task_id=task_id,
+        name=f"Script: {cmd[:30]}",
+        status=TaskJob.Status.PENDING,
+        created_by=request.user,
+    )
+    run_external_script.apply_async(args=[cmd], task_id=task_id)
+    messages.success(request, _("External script queued successfully."))
+    return True
 
 
 class TaskTriggerView(StaffRequiredMixin, View):
@@ -73,49 +124,12 @@ class TaskTriggerView(StaffRequiredMixin, View):
         task_id = str(uuid.uuid4())
 
         if task_type == "auto_translate":
-            lang = request.POST.get("lang") or None
-            backend = request.POST.get("backend", "mymemory")
-            max_entries = request.POST.get("max_entries")
-            max_val = int(max_entries) if max_entries and max_entries.isdigit() else None
-
-            # Create pending TaskJob record
-            TaskJob.objects.create(
-                task_id=task_id,
-                name=f"Auto-Translate ({lang or 'all'}, {backend})",
-                status=TaskJob.Status.PENDING,
-                created_by=request.user,
-            )
-            run_auto_translate.apply_async(
-                kwargs={"lang": lang, "backend": backend, "max_entries": max_val},
-                task_id=task_id,
-            )
-            messages.success(request, _("Auto-translate task queued successfully."))
-
+            _dispatch_auto_translate(request, task_id)
         elif task_type == "collectstatic":
-            TaskJob.objects.create(
-                task_id=task_id,
-                name="Collect Static Files",
-                status=TaskJob.Status.PENDING,
-                created_by=request.user,
-            )
-            run_collectstatic.apply_async(task_id=task_id)
-            messages.success(request, _("Collectstatic task queued successfully."))
-
+            _dispatch_collectstatic(request, task_id)
         elif task_type == "external_script":
-            cmd = request.POST.get("command", "").strip()
-            if not cmd:
-                messages.error(request, _("Please provide a command to run."))
+            if not _dispatch_external_script(request, task_id):
                 return redirect("task_runner:list")
-
-            TaskJob.objects.create(
-                task_id=task_id,
-                name=f"Script: {cmd[:30]}",
-                status=TaskJob.Status.PENDING,
-                created_by=request.user,
-            )
-            run_external_script.apply_async(args=[cmd], task_id=task_id)
-            messages.success(request, _("External script queued successfully."))
-
         else:
             messages.error(request, _("Unknown task type specified."))
             return redirect("task_runner:list")

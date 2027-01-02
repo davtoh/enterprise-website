@@ -1,6 +1,6 @@
 import logging
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from erp.views.base import ERPStaffRequiredMixin
 from django.db.models import Q
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext as _
@@ -19,7 +19,7 @@ from erp.models import Category, Product
 logger = logging.getLogger(__name__)
 
 
-class ProductListView(LoginRequiredMixin, ListView):
+class ProductListView(ERPStaffRequiredMixin, ListView):
     model = Product
     template_name = "erp/product_list.html"
     partial_template_name = "erp/partials/product_table.html"
@@ -45,7 +45,7 @@ class ProductListView(LoginRequiredMixin, ListView):
         return ctx
 
 
-class ProductDetailView(LoginRequiredMixin, DetailView):
+class ProductDetailView(ERPStaffRequiredMixin, DetailView):
     model = Product
     template_name = "erp/product_detail.html"
     context_object_name = "product"
@@ -57,7 +57,7 @@ class ProductDetailView(LoginRequiredMixin, DetailView):
         return ctx
 
 
-class ProductCreateView(LoginRequiredMixin, CreateView):
+class ProductCreateView(ERPStaffRequiredMixin, CreateView):
     model = Product
     form_class = ProductForm
     template_name = "erp/product_form.html"
@@ -70,7 +70,7 @@ class ProductCreateView(LoginRequiredMixin, CreateView):
         return reverse("erp:product_detail", kwargs={"pk": self.object.pk})
 
 
-class ProductUpdateView(LoginRequiredMixin, UpdateView):
+class ProductUpdateView(ERPStaffRequiredMixin, UpdateView):
     model = Product
     form_class = ProductForm
     template_name = "erp/product_form.html"
@@ -83,7 +83,7 @@ class ProductUpdateView(LoginRequiredMixin, UpdateView):
         return reverse("erp:product_detail", kwargs={"pk": self.object.pk})
 
 
-class ProductDeleteView(LoginRequiredMixin, DeleteView):
+class ProductDeleteView(ERPStaffRequiredMixin, DeleteView):
     model = Product
     template_name = "erp/confirm_delete.html"
     success_url = reverse_lazy("erp:product_list")

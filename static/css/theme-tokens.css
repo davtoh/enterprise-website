@@ -134,13 +134,23 @@ a.btn-hero-cta:hover,
 button.btn-hero-cta:hover,
 .btn-hero-cta:focus,
 a.btn-hero-cta:focus,
-button.btn-hero-cta:focus {
-  background: transparent;
+button.btn-hero-cta:focus,
+.btn-hero-cta:focus-visible,
+a.btn-hero-cta:focus-visible,
+button.btn-hero-cta:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
   border-color: #ffffff;
   transform: translateY(-2px);
   box-shadow: 0 6px 25px rgba(255, 255, 255, 0.3);
   text-decoration: none;
+}
+
+.btn-hero-cta:focus-visible,
+a.btn-hero-cta:focus-visible,
+button.btn-hero-cta:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
 }
 
 /* ==========================================================================
@@ -161,6 +171,20 @@ button.btn-hero-cta:focus {
 /* ==========================================================================
    3. Navbar & Menu Color System
    ========================================================================== */
+#header.site-header,
+#header:has(> .tw-header-bar) {
+  position: sticky;
+  top: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 1020;
+}
+
+#header.site-header.header-scrolled,
+#header:has(> .tw-header-bar).header-scrolled {
+  background: transparent;
+}
+
 .navbar-brand-theme {
   background: #ffffff;
   border-bottom: 3px solid transparent;
@@ -172,6 +196,7 @@ button.btn-hero-cta:focus {
   font-weight: 500;
   font-size: 0.9rem;
   letter-spacing: 0.3px;
+  white-space: nowrap;
   transition: all 0.2s ease;
   padding: 0.5rem 0.85rem;
   border-radius: 6px;
@@ -185,10 +210,31 @@ button.btn-hero-cta:focus {
   background-color: rgba(255, 125, 89, 0.08);
 }
 
+/* Keep full single-line desktop nav comfortable at 1200px–1399px across EN & FR */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  #header.site-header .container {
+    max-width: 100%;
+    padding-inline: 1rem;
+  }
+
+  .navbar.navbar-brand-theme .nav-link,
+  .navbar-brand-theme .nav-link {
+    font-size: 0.85rem;
+    padding: 0.4rem 0.45rem;
+  }
+
+  .navbar-brand-theme .btn-sm {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+  }
+}
+
 .navbar.navbar-brand-theme .nav-item.active .nav-link,
 .navbar.navbar-brand-theme .nav-link.active,
+.navbar.navbar-brand-theme .nav-link[aria-current="page"],
 .navbar-brand-theme .nav-item.active .nav-link,
-.navbar-brand-theme .nav-link.active {
+.navbar-brand-theme .nav-link.active,
+.navbar-brand-theme .nav-link[aria-current="page"] {
   color: var(--brand-primary);
   font-weight: 600;
   background-color: rgba(255, 125, 89, 0.12);

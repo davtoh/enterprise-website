@@ -23,7 +23,14 @@
             </div>
             <div class="col-12">
               <label for="camInputUrl" class="form-label small fw-bold">{% trans "Edge Stream URL" %}</label>
-              <input type="text" id="camInputUrl" name="stream_url" class="form-control form-control-sm" value="mock://" placeholder="http://edge-node:8000/live/cam-01/ or mock://">
+              <input type="text" id="camInputUrl" name="stream_url" class="form-control form-control-sm" value="{% if not tracker_configured %}mock://{% endif %}" data-default-url="{% if not tracker_configured %}mock://{% endif %}" placeholder="{% trans 'Leave blank to use global base URL, or mock://' %}">
+              <div class="form-text small">
+                {% if tracker_configured %}
+                  {% blocktrans with url=tracker_base_url %}Leave blank to inherit global tracker ({{ url }}), or enter mock:// for simulated preview.{% endblocktrans %}
+                {% else %}
+                  {% trans "Leave blank or use mock:// for simulated mode, or enter an HTTP(S) edge stream URL." %}
+                {% endif %}
+              </div>
             </div>
             <div class="col-md-6">
               <label for="camInputSite" class="form-label small fw-bold">{% trans "Facility / Site" %}</label>

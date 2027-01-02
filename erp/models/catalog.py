@@ -178,11 +178,11 @@ class StockMovement(models.Model):
 
     def save(self, *args, **kwargs):
         is_new = self._state.adding
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
 
-        if is_new:
-            # Atomically update current stock on product
-            with transaction.atomic():
+            if is_new:
+                # Atomically update current stock on product
                 product = Product.objects.select_for_update().get(pk=self.product_id)
                 qty = self.quantity
                 if self.movement_type in (StockMovementType.IN, StockMovementType.RETURN):

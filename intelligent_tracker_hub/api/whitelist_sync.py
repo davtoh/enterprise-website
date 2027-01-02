@@ -1,6 +1,5 @@
 from datetime import timezone as dt_timezone
 import hashlib
-import hmac
 import logging
 from django.db.models import Q
 from django.http import HttpResponse
@@ -13,7 +12,7 @@ from rest_framework.views import APIView
 
 from crm.models import Contact, SecurityClearance
 from ..serializers import CRMContactWhitelistItemSerializer
-from ..security import get_tracker_secret_key, verify_hmac_signature, verify_timestamped_hmac
+from ..security import verify_timestamped_hmac
 from ._helpers import get_signature_header, get_timestamp_header, resolve_site_location
 
 logger = logging.getLogger(__name__)
@@ -22,33 +21,25 @@ __all__ = ["WhitelistDeltaSyncApiView"]
 
 
 def _authenticate_whitelist_request(request, signature_header: str, timestamp_header: str) -> Response | None:
-    """Validate active Django session or HMAC signature for whitelist delta sync."""
-    if request.user.is_authenticated:
-        return None
-    if not signature_header:
+    """Validate canonical timestamped HMAC signature for whitelist delta sync."""
+    if not signature_header or not timestamp_header:
         return Response(
-            {"error": "Unauthorized", "detail": "HMAC signature or authenticated user required."},
+            {"error": "Unauthorized", "detail": "X-Tracker-Signature and X-Tracker-Timestamp headers required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
     query_bytes = request.META.get("QUERY_STRING", "").encode("utf-8")
-    if timestamp_header:
-        valid = (
-            verify_timestamped_hmac(request.body, signature_header, timestamp_header=timestamp_header)
-            or verify_timestamped_hmac(b"", signature_header, timestamp_header=timestamp_header)
-            or verify_timestamped_hmac(query_bytes, signature_header, timestamp_header=timestamp_header)
+    valid = verify_timestamped_hmac(
+        query_bytes, signature_header, timestamp_header=timestamp_header
+    ) or (
+        bool(request.body)
+        and verify_timestamped_hmac(
+            request.body, signature_header, timestamp_header=timestamp_header
         )
-    else:
-        expected_key = get_tracker_secret_key()
-        valid = (
-            verify_hmac_signature(request.body, signature_header)
-            or verify_hmac_signature(b"", signature_header)
-            or verify_hmac_signature(query_bytes, signature_header)
-            or hmac.compare_digest(signature_header, expected_key)
-        )
+    )
     if valid:
         return None
     return Response(
-        {"error": "Unauthorized", "detail": "Invalid HMAC signature."},
+        {"error": "Unauthorized", "detail": "Invalid or expired HMAC signature."},
         status=status.HTTP_401_UNAUTHORIZED,
     )
 

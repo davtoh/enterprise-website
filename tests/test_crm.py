@@ -28,7 +28,10 @@ from .crm.test_models import (
 from .crm.test_tasks_and_utils import (
     test_render_email_content,
     test_process_email_sequences_task,
+    test_process_email_sequences_locks_and_logs_post_send,
+    test_process_email_sequences_failure_logs_failed_without_advancing,
     test_send_segment_broadcast_task,
+    test_send_segment_broadcast_post_send_logging,
     test_crm_analytics_data,
 )
 
@@ -40,6 +43,9 @@ from .crm.test_views import (
     test_contact_crud_views,
     test_company_crud_views,
     test_sequence_views,
+    test_sequence_list_distinct_counts,
+    test_crm_post_views_reject_unsafe_next_redirects,
+    test_crm_post_views_allow_safe_relative_next_redirect,
     test_segment_views_and_broadcast,
     test_analytics_views,
     test_email_tracking_pixel,

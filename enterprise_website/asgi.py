@@ -10,6 +10,7 @@ and 'websocket' requests through Channels routing.
 
 import os
 from django.core.asgi import get_asgi_application
+from channels.auth import AuthMiddlewareStack
 from channels.routing import ProtocolTypeRouter, URLRouter
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "enterprise_website.settings")
@@ -18,7 +19,13 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "enterprise_website.settings")
 # before importing code that may import ORM models.
 django_asgi_app = get_asgi_application()
 
+import task_runner.routing  # noqa: E402
+
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
-    # "websocket": AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(...))),
+    # Matches enterprise_website/routing.py and Dockerfile Daphne CMD.
+    # Optional origin guard: AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(...)))
+    "websocket": AuthMiddlewareStack(
+        URLRouter(task_runner.routing.websocket_urlpatterns)
+    ),
 })

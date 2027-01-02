@@ -209,3 +209,57 @@ class TestVideoGalleryStaffIsolation:
         assert admin_client.get(isolation_data["staff_gallery"].get_absolute_url()).status_code == 200
         assert admin_client.get(reverse("video_gallery:video_modal", args=[isolation_data["evidence_video"].pk])).status_code == 200
         assert admin_client.get(reverse("video_gallery:video_modal", args=[isolation_data["staff_gallery_item"].pk])).status_code == 200
+
+
+@pytest.mark.django_db
+class TestVideoGalleryReferrerPolicy:
+    """OBS-008: Ensure strict-origin-when-cross-origin across Django, Nginx, and all 3 embed iframes."""
+
+    def test_settings_and_nginx_referrer_policy(self, client):
+        from pathlib import Path
+        from django.conf import settings
+
+        assert settings.SECURE_REFERRER_POLICY == "strict-origin-when-cross-origin"
+
+        response = client.get(reverse("video_gallery:gallery_list"))
+        assert response.status_code == 200
+        assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+        nginx_conf = Path(settings.BASE_DIR) / "nginx" / "templates" / "default.conf.template"
+        nginx_text = nginx_conf.read_text(encoding="utf-8")
+        assert 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;' in nginx_text
+        assert 'add_header Referrer-Policy "same-origin"' not in nginx_text
+
+    def test_all_three_rendered_iframes_include_referrerpolicy(self, client, admin_client):
+        gallery = VideoGallery.objects.create(
+            name="Referrer Policy Gallery",
+            slug="referrer-policy-gallery",
+            is_active=True,
+        )
+        video = VideoItem.objects.create(
+            gallery=gallery,
+            title="YouTube Embed Test",
+            embed_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            is_active=True,
+        )
+
+        # 1. Gallery detail modal shell (player_modal.html)
+        detail_res = client.get(gallery.get_absolute_url())
+        assert detail_res.status_code == 200
+        detail_html = detail_res.content.decode()
+        assert 'id="modalIframePlayer"' in detail_html
+        assert 'referrerpolicy="strict-origin-when-cross-origin"' in detail_html
+
+        # 2. AJAX modal partial (player_modal_content.html)
+        modal_res = client.get(reverse("video_gallery:video_modal", kwargs={"pk": video.pk}))
+        assert modal_res.status_code == 200
+        modal_html = modal_res.content.decode()
+        assert "youtube-nocookie.com/embed" in modal_html
+        assert 'referrerpolicy="strict-origin-when-cross-origin"' in modal_html
+
+        # 3. Django Admin preview (VideoItemAdmin.embed_player_preview)
+        admin_res = admin_client.get(reverse("admin:video_gallery_videoitem_change", args=[video.pk]))
+        assert admin_res.status_code == 200
+        admin_html = admin_res.content.decode()
+        assert "youtube-nocookie.com/embed" in admin_html
+        assert 'referrerpolicy="strict-origin-when-cross-origin"' in admin_html

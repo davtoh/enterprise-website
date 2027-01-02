@@ -60,6 +60,11 @@ jobs:
       - name: Run tests with pytest and coverage
         run: |
           pytest --cov=. --cov-report=xml --cov-report=html
+        env:
+          USE_SQLITE: 'True'
+          SECRET_KEY: 'ci-pipeline-test-key-with-more-than-fifty-characters-for-pytest-only'
+          ALLOWED_HOSTS: '127.0.0.1,localhost,testserver'
+          INTELLIGENT_TRACKER_SECRET_KEY: 'ci-pipeline-tracker-hmac-key-for-pytest-only-0123456789abcdef'
 
       - name: Verify create-enterprise-site CLI package
         run: |

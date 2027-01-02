@@ -204,6 +204,29 @@ class TestHomePages:
         assert followup_todo.object_id == lead.pk
         assert contact.email == "grace@example.com"
 
+    def test_products_view_without_cms_or_erp_installed(self, client, monkeypatch):
+        from django.apps import apps
+
+        orig_is_installed = apps.is_installed
+        monkeypatch.setattr(
+            apps,
+            "is_installed",
+            lambda name: False if name in ("cms", "erp") else orig_is_installed(name),
+        )
+        response = client.get(reverse("home:products"))
+        assert response.status_code == 200
+        assert response.context["cms_page"] is None
+        assert response.context["products"] == []
+
+    def test_home_optional_loaders_handle_import_error(self, monkeypatch):
+        import sys
+        from home.views import _get_published_products, _get_seeded_cms_page
+
+        monkeypatch.setitem(sys.modules, "cms.models", None)
+        monkeypatch.setitem(sys.modules, "erp.models", None)
+        assert _get_seeded_cms_page("home") is None
+        assert _get_published_products() == []
+
 
 @pytest.mark.django_db
 class TestLocationManagementResources:

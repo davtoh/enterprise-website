@@ -1,7 +1,8 @@
+import asyncio
+from contextlib import closing
 import io
 import logging
 import math
-import time
 
 import requests
 from PIL import Image, ImageDraw
@@ -9,7 +10,7 @@ from PIL import Image, ImageDraw
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,11 +20,13 @@ from ._telemetry import (
     build_synthetic_telemetry,
     is_remote_edge_url,
     normalize_edge_telemetry,
+    resolve_camera_stream_url,
 )
 
 logger = logging.getLogger(__name__)
 
 _EDGE_TELEMETRY_TIMEOUT = 1.5
+_MAX_PROXY_FRAMES = 600
 
 __all__ = [
     "generate_synthetic_mjpeg_stream",
@@ -83,49 +86,80 @@ def _encode_mjpeg_chunk(img: Image.Image) -> bytes:
     )
 
 
-def generate_synthetic_mjpeg_stream(
+def _render_synthetic_frame(camera_label: str, camera_id: str, now_str: str, frame_idx: int, fps: int) -> bytes:
+    """Render and JPEG-encode a single synthetic MJPEG frame."""
+    img = Image.new("RGB", (640, 360), color=(18, 22, 28))
+    draw = ImageDraw.Draw(img)
+    _draw_mjpeg_chrome(draw, camera_label, camera_id, now_str, frame_idx, fps)
+    _draw_mjpeg_target(draw, frame_idx)
+    return _encode_mjpeg_chunk(img)
+
+
+async def generate_synthetic_mjpeg_stream(
     camera_id: str, name: str = "", fps: int = 15, max_frames: int = None
 ):
-    """Generate a synthetic MJPEG stream with animated tracks for testing and fallback."""
+    """Asynchronously generate a synthetic MJPEG stream with animated tracks for testing and fallback."""
     frame_idx = 0
     camera_label = name or camera_id
     delay = 1.0 / max(1, min(fps, 30))
 
-    while max_frames is None or frame_idx < max_frames:
-        now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-4]
-        img = Image.new("RGB", (640, 360), color=(18, 22, 28))
-        draw = ImageDraw.Draw(img)
-        _draw_mjpeg_chrome(draw, camera_label, camera_id, now_str, frame_idx, fps)
-        _draw_mjpeg_target(draw, frame_idx)
-        yield _encode_mjpeg_chunk(img)
-        frame_idx += 1
-        if max_frames is None:
-            time.sleep(delay)
+    try:
+        while max_frames is None or frame_idx < max_frames:
+            now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-4]
+            chunk = await asyncio.to_thread(
+                _render_synthetic_frame, camera_label, camera_id, now_str, frame_idx, fps
+            )
+            yield chunk
+            frame_idx += 1
+            if max_frames is None:
+                await asyncio.sleep(delay)
+    except (asyncio.CancelledError, GeneratorExit):
+        return
 
 
-def stream_mjpeg_gateway(
+_END_OF_STREAM = object()
+
+
+def _open_edge_stream(stream_url: str):
+    """Open a streaming HTTP GET connection to an edge MJPEG endpoint without following redirects."""
+    return requests.get(stream_url, stream=True, timeout=3, allow_redirects=False)
+
+
+async def _yield_upstream_mjpeg(response, max_frames: int = None):
+    """Asynchronously yield non-empty chunks from a context-managed upstream response."""
+    frame_count = 0
+    chunk_iter = iter(response.iter_content(chunk_size=4096))
+    while max_frames is None or frame_count < max_frames:
+        chunk = await asyncio.to_thread(next, chunk_iter, _END_OF_STREAM)
+        if chunk is _END_OF_STREAM:
+            break
+        if chunk:
+            yield chunk
+            frame_count += 1
+
+
+async def stream_mjpeg_gateway(
     stream_url: str,
     camera_id: str,
     name: str = "",
     fps: int = 15,
     max_frames: int = None,
 ):
-    """Proxy an edge MJPEG stream, falling back to synthetic frames if unreachable."""
+    """Asynchronously proxy an edge MJPEG stream, falling back to synthetic frames if unreachable."""
     if not is_remote_edge_url(stream_url):
-        yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
+        async for chunk in generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames):
+            yield chunk
         return
 
     try:
-        response = requests.get(stream_url, stream=True, timeout=3)
-        if response.status_code == 200:
-            frame_count = 0
-            for chunk in response.iter_content(chunk_size=4096):
-                if chunk:
+        response = await asyncio.to_thread(_open_edge_stream, stream_url)
+        with closing(response):
+            if response.status_code == 200:
+                async for chunk in _yield_upstream_mjpeg(response, max_frames):
                     yield chunk
-                    frame_count += 1
-                    if max_frames is not None and frame_count >= max_frames:
-                        break
-            return
+                return
+    except (asyncio.CancelledError, GeneratorExit):
+        raise
     except Exception as e:
         logger.warning(
             "Failed to connect to edge stream %s for camera %s: %s. Falling back to synthetic stream.",
@@ -134,46 +168,66 @@ def stream_mjpeg_gateway(
             e,
         )
 
-    yield from generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames)
+    async for chunk in generate_synthetic_mjpeg_stream(camera_id, name, fps, max_frames):
+        yield chunk
 
 
-def _fetch_edge_camera_telemetry(camera: Camera | None, now) -> dict | None:
+def _fetch_edge_camera_telemetry(camera: Camera | None, now, stream_url: str | None = None) -> dict | None:
     """Poll upstream edge GET /api/cameras/<camera_id>/telemetry; return None on failure."""
-    telemetry_url = build_edge_telemetry_url(camera)
+    telemetry_url = build_edge_telemetry_url(camera, stream_url=stream_url)
     if not telemetry_url:
         return None
     try:
-        response = requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT)
-        if response.status_code != 200:
-            logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
-            return None
-        payload = response.json()
-        if not isinstance(payload, dict):
-            return None
-        return normalize_edge_telemetry(payload, camera, now)
+        with closing(
+            requests.get(telemetry_url, timeout=_EDGE_TELEMETRY_TIMEOUT, allow_redirects=False)
+        ) as response:
+            if response.status_code != 200:
+                logger.warning("Edge telemetry %s returned HTTP %s.", telemetry_url, response.status_code)
+                return None
+            payload = response.json()
+            if not isinstance(payload, dict):
+                return None
+            return normalize_edge_telemetry(payload, camera, now)
     except Exception as exc:
         logger.warning("Edge telemetry fetch failed for %s (%s): %s.", camera.camera_id, telemetry_url, exc)
+        return None
+
+
+def _determine_fallback_reason(camera: Camera | None, mock_requested: bool, stream_url: str) -> str:
+    """Classify why telemetry fell back to synthetic output for HUD reporting."""
+    if mock_requested:
+        return "mock-param"
+    if camera and (camera.stream_url or "").strip() and not stream_url:
+        return "blocked-url"
+    if not is_remote_edge_url(stream_url):
+        return "unconfigured"
+    return "edge-unreachable"
+
+
+def _parse_max_frames(request) -> int | None:
+    """Parse and bound optional single_frame / frames query parameters."""
+    if request.GET.get("single_frame") == "1":
+        return 1
+    raw_frames = request.GET.get("frames")
+    if not raw_frames:
+        return None
+    try:
+        return max(1, min(_MAX_PROXY_FRAMES, int(raw_frames)))
+    except ValueError:
         return None
 
 
 class LiveStreamProxyApiView(APIView):
     """Live Stream Reverse Proxy Gateway for multipart MJPEG streams with synthetic fallback."""
 
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         camera_name = camera.name if camera else camera_id
-        stream_url = camera.stream_url if (camera and not request.GET.get("mock")) else ""
+        stream_url = "" if request.GET.get("mock") else resolve_camera_stream_url(camera)
         fps = camera.fps if camera else 15
-
-        max_frames = 1 if request.GET.get("single_frame") == "1" else None
-        if max_frames is None and request.GET.get("frames"):
-            try:
-                max_frames = int(request.GET.get("frames"))
-            except ValueError:
-                pass
+        max_frames = _parse_max_frames(request)
 
         stream_gen = stream_mjpeg_gateway(
             stream_url=stream_url,
@@ -193,13 +247,24 @@ class LiveStreamProxyApiView(APIView):
 class LiveTelemetryStreamApiView(APIView):
     """Real-time Camera Telemetry API proxying edge nodes with synthetic fallback."""
 
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, camera_id: str, *args, **kwargs):
         camera = Camera.objects.filter(camera_id=camera_id, is_active=True).first()
         now = timezone.now()
-        data = None if request.GET.get("mock") else _fetch_edge_camera_telemetry(camera, now)
+        mock_requested = bool(request.GET.get("mock"))
+        stream_url = "" if mock_requested else resolve_camera_stream_url(camera)
+        data = (
+            _fetch_edge_camera_telemetry(camera, now, stream_url=stream_url)
+            if is_remote_edge_url(stream_url)
+            else None
+        )
+        fallback_reason = None
         if data is None:
-            data = build_synthetic_telemetry(camera, camera_id, now)
-        return Response(data, status=status.HTTP_200_OK)
+            fallback_reason = _determine_fallback_reason(camera, mock_requested, stream_url)
+            data = build_synthetic_telemetry(camera, camera_id, now, fallback_reason=fallback_reason)
+        response = Response(data, status=status.HTTP_200_OK)
+        response["X-Stream-Source"] = data.get("source", "synthetic-mock")
+        if fallback_reason:
+            response["X-Stream-Fallback"] = fallback_reason
+        return response

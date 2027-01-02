@@ -1,7 +1,7 @@
 import datetime
 from decimal import Decimal
 from django.conf import settings
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -128,19 +128,37 @@ class Invoice(models.Model):
         if not self.customer_address and company:
             self.customer_address = self._format_company_address(company)
 
+    @classmethod
+    def _next_invoice_number(cls, start_offset: int = 0) -> str:
+        """Compute the next candidate monthly sequential invoice number."""
+        year_month = timezone.now().strftime("%Y%m")
+        count = cls.objects.filter(invoice_number__startswith=f"INV-{year_month}").count() + 1 + start_offset
+        candidate = f"INV-{year_month}-{count:04d}"
+        while cls.objects.filter(invoice_number=candidate).exists():
+            count += 1
+            candidate = f"INV-{year_month}-{count:04d}"
+        return candidate
+
     def save(self, *args, **kwargs):
         self._backfill_customer_from_crm()
         if not self.due_date:
             self.due_date = self.issue_date + datetime.timedelta(days=30)
-        if not self.invoice_number:
-            year_month = timezone.now().strftime("%Y%m")
-            count = Invoice.objects.filter(invoice_number__startswith=f"INV-{year_month}").count() + 1
-            candidate = f"INV-{year_month}-{count:04d}"
-            while Invoice.objects.filter(invoice_number=candidate).exists():
-                count += 1
-                candidate = f"INV-{year_month}-{count:04d}"
-            self.invoice_number = candidate
-        super().save(*args, **kwargs)
+        if self.invoice_number:
+            with transaction.atomic():
+                super().save(*args, **kwargs)
+            return
+
+        max_attempts = 5
+        for attempt in range(max_attempts):
+            self.invoice_number = self._next_invoice_number(start_offset=attempt)
+            try:
+                with transaction.atomic():
+                    super().save(*args, **kwargs)
+                return
+            except IntegrityError:
+                self.invoice_number = ""
+                if attempt == max_attempts - 1:
+                    raise
 
     def recalculate_totals(self):
         """Recalculate subtotal, tax amount, and final total based on related items."""

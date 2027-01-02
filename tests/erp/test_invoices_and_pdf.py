@@ -65,6 +65,54 @@ def test_send_invoice_email_task(test_invoice):
     assert sent_mail.attachments[0][0].endswith(".pdf")
 
 
+@pytest.mark.django_db
+def test_invoice_save_retries_on_number_collision(monkeypatch):
+    """Auto-generated invoice_number retries cleanly on transient IntegrityError."""
+    from django.db import IntegrityError
+    from django.db.models import Model
+
+    attempts = []
+    orig_save_base = Model.save_base
+
+    def _collide_once(self, *args, **kwargs):
+        if isinstance(self, Invoice):
+            attempts.append(self.invoice_number)
+            if len(attempts) == 1:
+                raise IntegrityError("duplicate invoice_number")
+        return orig_save_base(self, *args, **kwargs)
+
+    monkeypatch.setattr(Model, "save_base", _collide_once)
+
+    inv = Invoice.objects.create(customer_name="Retry Corp")
+    assert len(attempts) == 2
+    assert attempts[0] != attempts[1]
+    assert inv.invoice_number == attempts[1]
+    assert Invoice.objects.filter(pk=inv.pk).exists()
+
+
+@pytest.mark.django_db
+def test_invoice_save_reraises_after_max_collisions(monkeypatch):
+    """Invoice.save() re-raises IntegrityError after exhausting bounded retries."""
+    from django.db import IntegrityError
+    from django.db.models import Model
+
+    attempts = []
+    orig_save_base = Model.save_base
+
+    def _always_collide(self, *args, **kwargs):
+        if isinstance(self, Invoice):
+            attempts.append(self.invoice_number)
+            raise IntegrityError("persistent duplicate invoice_number")
+        return orig_save_base(self, *args, **kwargs)
+
+    monkeypatch.setattr(Model, "save_base", _always_collide)
+
+    with pytest.raises(IntegrityError, match="persistent duplicate invoice_number"):
+        Invoice.objects.create(customer_name="Exhausted Corp")
+
+    assert len(attempts) == 5
+
+
 def _test_invoice_read_and_status_views(client, test_invoice):
     """Test read, pdf, status update, and email endpoints."""
     # 1. Invoice list

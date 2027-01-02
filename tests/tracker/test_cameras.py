@@ -1,6 +1,8 @@
 import json
 import uuid
 from unittest.mock import patch
+from asgiref.sync import async_to_sync
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -12,7 +14,14 @@ from intelligent_tracker_hub.models import (
     SecuritySeverity,
     SecurityAuditLog,
 )
-from intelligent_tracker_hub.security import calculate_hmac_signature
+from intelligent_tracker_hub.security import WebhookDispatcher
+
+
+def _read_stream(response) -> bytes:
+    async def _collect():
+        return b"".join([chunk async for chunk in response])
+
+    return async_to_sync(_collect)()
 
 
 def test_camera_model_creation_and_properties(db, test_location):
@@ -74,15 +83,15 @@ def test_camera_heartbeat_api_hmac_success(client, db, test_location):
         "site_code": test_location.code,
         "metadata": {"gpu_temp": 52.4, "dropped_frames": 0},
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    signature = calculate_hmac_signature(raw_json)
+    raw_json, headers = WebhookDispatcher().sign_payload(payload)
 
     url = reverse("intelligent_tracker_api:camera_heartbeat")
     response = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=f"sha256={signature}",
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
 
     assert response.status_code == 200
@@ -135,10 +144,11 @@ def test_camera_viewset_list_and_filter(client, auth_user, test_location):
     assert any(c["camera_id"] == "cam-list-02" for c in offline_results)
 
 
-def test_live_stream_proxy_synthetic_stream(client, db):
+def test_live_stream_proxy_synthetic_stream(client, auth_user):
     """
     Validates that LiveStreamProxyApiView returns multipart MJPEG stream with valid JPEG frames.
     """
+    client.force_login(auth_user)
     Camera.objects.create(
         camera_id="cam-synth-01",
         name="Synthetic Feed",
@@ -154,17 +164,18 @@ def test_live_stream_proxy_synthetic_stream(client, db):
     assert response["X-Camera-ID"] == "cam-synth-01"
     assert response["X-Stream-Source"] == "synthetic-mock"
 
-    # Verify frame content contains JPEG markers
-    content = b"".join(response.streaming_content)
+    # Verify frame content contains JPEG markers via async streaming
+    content = _read_stream(response)
     assert b"--frame\r\n" in content
     assert b"Content-Type: image/jpeg\r\n" in content
     assert b"\xff\xd8" in content  # Standard JPEG Start of Image (SOI) marker
 
 
-def test_live_stream_proxy_fallback_on_unreachable_edge(client, db):
+def test_live_stream_proxy_fallback_on_unreachable_edge(client, auth_user):
     """
     Validates that if edge stream URL fails to connect, gateway gracefully falls back to synthetic stream.
     """
+    client.force_login(auth_user)
     Camera.objects.create(
         camera_id="cam-failing-01",
         name="Failing Edge Cam",
@@ -173,19 +184,23 @@ def test_live_stream_proxy_fallback_on_unreachable_edge(client, db):
     )
 
     url = reverse("intelligent_tracker_api:camera_stream_live", kwargs={"camera_id": "cam-failing-01"})
-    # Mock requests.get raising connection error
-    with patch("intelligent_tracker_hub.api_views.requests.get", side_effect=Exception("Connection timed out")):
+    # Mock requests.get raising connection error with LAN host explicitly allowlisted
+    with (
+        override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["10.254.254.254"]),
+        patch("intelligent_tracker_hub.api_views.requests.get", side_effect=Exception("Connection timed out")),
+    ):
         response = client.get(f"{url}?single_frame=1")
         assert response.status_code == 200
-        content = b"".join(response.streaming_content)
+        content = _read_stream(response)
         assert b"--frame\r\n" in content
         assert b"\xff\xd8" in content
 
 
-def test_live_telemetry_stream_api(client, db, test_location):
+def test_live_telemetry_stream_api(client, auth_user, test_location):
     """
     Validates real-time telemetry API delivering bounding boxes, track labels, and active alert overlays.
     """
+    client.force_login(auth_user)
     camera = Camera.objects.create(
         camera_id="cam-telem-01",
         name="Telemetry Gate Cam",

@@ -1,5 +1,5 @@
 import logging
-from django.contrib.auth.mixins import LoginRequiredMixin
+from erp.views.base import ERPStaffRequiredMixin
 from django.db.models import F, Q
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -69,7 +69,7 @@ FUTURE_SUBMODULES = [
 ]
 
 
-class DashboardView(LoginRequiredMixin, View):
+class DashboardView(ERPStaffRequiredMixin, View):
     """Main executive ERP dashboard displaying KPIs, Chart.js trends, and modular stubs."""
 
     def get(self, request):
@@ -91,7 +91,7 @@ class DashboardView(LoginRequiredMixin, View):
         return render(request, "erp/dashboard.html", context)
 
 
-class InventoryDashboardView(LoginRequiredMixin, View):
+class InventoryDashboardView(ERPStaffRequiredMixin, View):
     """Inventory control dashboard with stock levels, low-stock warnings, and quick filters."""
 
     def get(self, request):
@@ -123,7 +123,7 @@ class InventoryDashboardView(LoginRequiredMixin, View):
         return render(request, "erp/inventory_dashboard.html", context)
 
 
-class AnalyticsDataApiView(LoginRequiredMixin, View):
+class AnalyticsDataApiView(ERPStaffRequiredMixin, View):
     """API endpoint providing real-time data for Chart.js dashboard charts."""
 
     def get(self, request):
@@ -131,7 +131,7 @@ class AnalyticsDataApiView(LoginRequiredMixin, View):
         return JsonResponse(data)
 
 
-class ModulesOverviewView(LoginRequiredMixin, View):
+class ModulesOverviewView(ERPStaffRequiredMixin, View):
     """Architecture overview page detailing the ERP core and modular pluggable extensions."""
 
     def get(self, request):

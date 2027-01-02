@@ -31,11 +31,12 @@
         <div class="card-body p-0 position-relative bg-black d-flex align-items-center justify-content-center soc-player-frame">
           <!-- Live MJPEG Stream Image -->
           <img src="{% url 'intelligent_tracker_api:camera_stream_live' cam.camera_id %}"
-               alt="Live Stream {{ cam.name }}"
+               data-live-src="{% url 'intelligent_tracker_api:camera_stream_live' cam.camera_id %}"
+               alt="{% blocktrans with name=cam.name %}Live Stream {{ name }}{% endblocktrans %}"
                id="stream-img-{{ cam.camera_id }}"
                class="w-100 h-100 object-fit-contain d-block"
                loading="lazy"
-               onerror="this.onerror=null; this.src='{% url 'intelligent_tracker_api:camera_stream_live' cam.camera_id %}?mock=1';">
+               onerror="handleStreamError(this, '{{ cam.camera_id }}');">
 
           <!-- Layered HTML5 Telemetry Canvas -->
           <canvas id="canvas-overlay-{{ cam.camera_id }}"
@@ -54,7 +55,7 @@
               OCC: 1
             </span>
             <span class="badge bg-black bg-opacity-75 text-warning small font-monospace" id="source-badge-{{ cam.camera_id }}">
-              INIT
+              {% trans "INIT" %}
             </span>
           </div>
         </div>
@@ -81,6 +82,9 @@
                     onclick="populateCameraModal(this)"
                     title="{% trans 'Configure Camera' %}">
               <i class="fa fa-sliders"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="retryCameraFeed('{{ cam.camera_id }}')" id="btn-retry-{{ cam.camera_id }}" title="{% trans 'Retry Live Stream' %}">
+              <i class="fa fa-refresh"></i>
             </button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleStreamPlay('{{ cam.camera_id }}')" id="btn-play-{{ cam.camera_id }}" title="{% trans 'Pause/Resume Stream' %}">
               <i class="fa fa-pause"></i>

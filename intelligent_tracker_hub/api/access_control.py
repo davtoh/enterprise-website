@@ -1,4 +1,3 @@
-import hmac
 import json
 import logging
 import re
@@ -6,7 +5,7 @@ import re
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status, viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -23,7 +22,7 @@ from ..serializers import (
     SecurityAccessIngestSerializer,
     VisitorAccessLogSerializer,
 )
-from ..security import verify_hmac_signature, verify_timestamped_hmac, get_tracker_secret_key
+from ..security import verify_timestamped_hmac
 from ..notifications import send_visitor_arrival_notification
 from ._helpers import (
     decode_base64_image,
@@ -44,26 +43,16 @@ __all__ = [
 
 
 def _authenticate_access_request(request, signature_header: str) -> Response | None:
-    """Verify authenticated session or HMAC signature for gate access ingest."""
-    if request.user.is_authenticated:
-        return None
-    if not signature_header:
+    """Verify canonical timestamped HMAC signature for gate access ingest."""
+    timestamp_header = get_timestamp_header(request)
+    if not signature_header or not timestamp_header:
         return Response(
-            {"error": "Unauthorized", "detail": "HMAC signature or authenticated user required."},
+            {"error": "Unauthorized", "detail": "X-Tracker-Signature and X-Tracker-Timestamp headers required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    timestamp_header = get_timestamp_header(request)
-    if timestamp_header:
-        valid = verify_timestamped_hmac(
-            request.body, signature_header, timestamp_header=timestamp_header
-        )
-    else:
-        expected_key = get_tracker_secret_key()
-        valid = (
-            verify_hmac_signature(request.body, signature_header)
-            or hmac.compare_digest(signature_header, expected_key)
-        )
-    if valid:
+    if verify_timestamped_hmac(
+        request.body, signature_header, timestamp_header=timestamp_header
+    ):
         return None
     record_audit_log(
         request,
@@ -71,10 +60,10 @@ def _authenticate_access_request(request, signature_header: str) -> Response | N
         signature_valid=False,
         status_code=status.HTTP_401_UNAUTHORIZED,
         processed_successfully=False,
-        error_message="Invalid HMAC signature on gate access event.",
+        error_message="Invalid or expired HMAC signature on gate access event.",
     )
     return Response(
-        {"error": "Unauthorized", "detail": "Invalid HMAC signature."},
+        {"error": "Unauthorized", "detail": "Invalid or expired HMAC signature."},
         status=status.HTTP_401_UNAUTHORIZED,
     )
 
@@ -283,6 +272,6 @@ class VisitorAccessLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = VisitorAccessLog.objects.select_related("contact", "site").all()
     serializer_class = VisitorAccessLogSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     filterset_fields = ["site", "direction", "verification_method", "access_granted"]
     search_fields = ["camera_id", "recognized_identifier", "contact__first_name", "contact__last_name"]

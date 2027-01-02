@@ -63,13 +63,13 @@
                                 {% trans "Enter your name" as trans_name %}
                                 {% trans "Enter email address" as trans_email %}
                                 {% trans "Enter subject" as trans_subject %}
-                                <input name="name" placeholder="{{ trans_name }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_name }}'" class="common-input mb-3 form-control" required="" type="text">
-                                <input name="email" placeholder="{{ trans_email }}" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{1,63}$" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_email }}'" class="common-input mb-3 form-control" required="" type="email">
-                                <input name="subject" placeholder="{{ trans_subject }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_subject }}'" class="common-input mb-3 form-control" required="" type="text">
+                                <input name="name" placeholder="{{ trans_name }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_name|escapejs }}'" class="common-input mb-3 form-control" required="" type="text">
+                                <input name="email" placeholder="{{ trans_email }}" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{1,63}$" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_email|escapejs }}'" class="common-input mb-3 form-control" required="" type="email">
+                                <input name="subject" placeholder="{{ trans_subject }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_subject|escapejs }}'" class="common-input mb-3 form-control" required="" type="text">
                             </div>
                             <div class="col-lg-6">
                                 {% trans "Enter Message" as trans_message %}
-                                <textarea class="common-textarea form-control" rows="6" name="message" placeholder="{{ trans_message }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_message }}'" required=""></textarea>
+                                <textarea class="common-textarea form-control" rows="6" name="message" placeholder="{{ trans_message }}" onfocus="this.placeholder = ''" onblur="this.placeholder = '{{ trans_message|escapejs }}'" required=""></textarea>
                             </div>
                             <div class="col-12 text-end">
                                 <button type="submit" class="btn btn-brand-primary rounded-pill px-5 py-2 text-uppercase fw-semibold">{% trans "Send Message" %}</button>

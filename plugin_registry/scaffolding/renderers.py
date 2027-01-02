@@ -77,21 +77,16 @@ def render_urls_py(manifest: SiteManifest) -> str:
 
 def render_rest_api_v1_urls(manifest: SiteManifest) -> str:
     """Render `rest_api/v1_urls.py` without unconditional optional plugin imports."""
-    tracker_line = (
-        '    path("", include("intelligent_tracker_hub.api_urls")),\n'
-        if "intelligent_tracker_hub" in manifest.plugins
-        else ""
-    )
+    del manifest  # Optional plugin API routes are mounted dynamically via get_active_api_urlpatterns().
     return (
         '"""Versioned REST API v1 routing."""\n\n'
-        "from django.urls import include, path\n"
+        "from django.urls import path\n"
         "from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView\n"
         "from plugin_registry.registry import get_active_api_urlpatterns\n\n"
         "urlpatterns = [\n"
         '    path("schema/", SpectacularAPIView.as_view(), name="api-v1-schema"),\n'
         '    path("docs/", SpectacularSwaggerView.as_view(url_name="api-v1-schema"), name="api-v1-docs"),\n'
         '    path("redoc/", SpectacularRedocView.as_view(url_name="api-v1-schema"), name="api-v1-redoc"),\n'
-        f"{tracker_line}"
         "    *get_active_api_urlpatterns(),\n"
         "]\n"
     )
@@ -119,6 +114,14 @@ def render_env_example(manifest: SiteManifest) -> str:
     use_sqlite = "True" if manifest.database == "sqlite" else "False"
     labs_flag = "True" if manifest.enable_labs else "False"
     db_port = "3306" if manifest.database == "mysql" else ("5432" if manifest.database == "postgres" else "")
+    tracker_block = (
+        "\n# Edge AI Spatial Security Hub\n"
+        "INTELLIGENT_TRACKER_BASE_URL=\n"
+        "INTELLIGENT_TRACKER_SECRET_KEY=\n"
+        "INTELLIGENT_TRACKER_ALLOWED_HOSTS=\n"
+        if "intelligent_tracker_hub" in manifest.plugins
+        else ""
+    )
     return (
         f"# Environment configuration for {manifest.display_name}\n"
         "DEBUG=True\nSECRET_KEY=replace-with-secure-random-key\n"
@@ -128,6 +131,7 @@ def render_env_example(manifest: SiteManifest) -> str:
         f"USE_SQLITE={use_sqlite}\nDB_NAME={manifest.project_name}\n"
         f"DB_USER=\nDB_PASSWORD=\nDB_HOST=\nDB_PORT={db_port}\n"
         "REDIS_URL=\nCELERY_TASK_ALWAYS_EAGER=True\n"
+        f"{tracker_block}"
     )
 
 
@@ -151,7 +155,8 @@ def render_docker_compose(manifest: SiteManifest) -> str:
         "    depends_on:\n      - db\n      - redis\n"
         "  db:\n    image: postgres:16-alpine\n"
         f"    container_name: {pkg}_db\n    environment:\n      POSTGRES_DB: {pkg}\n"
-        "      POSTGRES_USER: ${DB_USER:-postgres}\n      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}\n"
+        "      POSTGRES_USER: ${DB_USER:?DB_USER must be set}\n"
+        "      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}\n"
         "  redis:\n    image: redis:7-alpine\n"
         f"    container_name: {pkg}_redis\n"
         "  celery_worker:\n    build: .\n"

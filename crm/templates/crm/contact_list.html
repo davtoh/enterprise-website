@@ -32,12 +32,12 @@
       <div class="col-auto">
         <select name="clearance" class="form-select form-select-sm" onchange="this.form.submit()">
           <option value="">{% trans "All Clearances" %}</option>
-          <option value="VIP" {% if current_clearance == 'VIP' %}selected{% endif %}>VIP</option>
-          <option value="STAFF" {% if current_clearance == 'STAFF' %}selected{% endif %}>Staff</option>
-          <option value="CONTRACTOR" {% if current_clearance == 'CONTRACTOR' %}selected{% endif %}>Contractor</option>
-          <option value="VISITOR" {% if current_clearance == 'VISITOR' %}selected{% endif %}>Visitor</option>
-          <option value="RESTRICTED" {% if current_clearance == 'RESTRICTED' %}selected{% endif %}>Restricted</option>
-          <option value="BANNED" {% if current_clearance == 'BANNED' %}selected{% endif %}>Banned</option>
+          <option value="VIP" {% if current_clearance == 'VIP' %}selected{% endif %}>{% trans "VIP" %}</option>
+          <option value="STAFF" {% if current_clearance == 'STAFF' %}selected{% endif %}>{% trans "Staff" %}</option>
+          <option value="CONTRACTOR" {% if current_clearance == 'CONTRACTOR' %}selected{% endif %}>{% trans "Contractor" %}</option>
+          <option value="VISITOR" {% if current_clearance == 'VISITOR' %}selected{% endif %}>{% trans "Visitor" %}</option>
+          <option value="RESTRICTED" {% if current_clearance == 'RESTRICTED' %}selected{% endif %}>{% trans "Restricted" %}</option>
+          <option value="BANNED" {% if current_clearance == 'BANNED' %}selected{% endif %}>{% trans "Banned" %}</option>
         </select>
       </div>
       <div class="col-auto">

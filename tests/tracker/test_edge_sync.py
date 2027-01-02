@@ -2,6 +2,7 @@ from datetime import timedelta
 from pathlib import Path
 import sqlite3
 import pytest
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -210,15 +211,16 @@ def test_camera_upsert_view_crud_and_validation(client, auth_user, test_location
     assert not Camera.objects.filter(camera_id="cam-unauth").exists()
 
     client.force_login(auth_user)
-    resp = client.post(
-        url,
-        {
-            "camera_id": "cam-modal-01", "name": "South Gate",
-            "stream_url": "http://192.168.10.55:8000/live/south/",
-            "site_id": test_location.id, "fps": "25",
-            "resolution": "2560x1440", "status": CameraStatus.ONLINE,
-        },
-    )
+    with override_settings(INTELLIGENT_TRACKER_ALLOWED_HOSTS=["192.168.10.55"]):
+        resp = client.post(
+            url,
+            {
+                "camera_id": "cam-modal-01", "name": "South Gate",
+                "stream_url": "http://192.168.10.55:8000/live/south/",
+                "site_id": test_location.id, "fps": "25",
+                "resolution": "2560x1440", "status": CameraStatus.ONLINE,
+            },
+        )
     assert resp.status_code == 302 and resp["Location"].endswith("#camera=cam-modal-01")
     cam = Camera.objects.get(camera_id="cam-modal-01")
     assert cam.name == "South Gate" and cam.fps == 25 and cam.site_id == test_location.id

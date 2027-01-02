@@ -11,7 +11,7 @@ from intelligent_tracker_hub.models import (
     VerificationMethod,
 )
 from intelligent_tracker_hub.security import (
-    calculate_hmac_signature,
+    WebhookDispatcher,
     get_tracker_secret_key,
 )
 from intelligent_tracker_hub.notifications import send_visitor_arrival_notification
@@ -41,7 +41,7 @@ __all__ = [
 ]
 
 
-def test_security_access_ingest_api_unauthorized(client):
+def test_security_access_ingest_api_unauthorized(db, client):
     url = reverse("intelligent_tracker_api:security_access")
     resp = client.post(
         url,
@@ -66,14 +66,14 @@ def test_security_access_ingest_entry_granted_and_presence_update(client, test_c
         "access_granted": True,
         "metadata": {"turnstile": 2},
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_json, secret=secret)
+    raw_json, headers = WebhookDispatcher(secret_key=secret).sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 201
     data = resp.json()
@@ -108,14 +108,14 @@ def test_security_access_ingest_exit_and_presence_update(client, test_contacts, 
         "confidence": 0.97,
         "access_granted": True,
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_json, secret=secret)
+    raw_json, headers = WebhookDispatcher(secret_key=secret).sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 201
     contact.refresh_from_db()
@@ -136,14 +136,14 @@ def test_security_access_ingest_by_license_plate_anpr(client, test_contacts, tes
         "confidence": 0.94,
         "access_granted": True,
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_json, secret=secret)
+    raw_json, headers = WebhookDispatcher(secret_key=secret).sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 201
     data = resp.json()
@@ -166,14 +166,14 @@ def test_security_access_ingest_banned_contact_escalates_to_security_event(clien
         "confidence": 0.96,
         "access_granted": True,  # Edge might optimistically request, hub must deny!
     }
-    raw_json = json.dumps(payload).encode("utf-8")
-    sig = calculate_hmac_signature(raw_json, secret=secret)
+    raw_json, headers = WebhookDispatcher(secret_key=secret).sign_payload(payload)
 
     resp = client.post(
         url,
         data=raw_json,
         content_type="application/json",
-        HTTP_X_TRACKER_SIGNATURE=sig,
+        HTTP_X_TRACKER_SIGNATURE=headers["X-Tracker-Signature"],
+        HTTP_X_TRACKER_TIMESTAMP=headers["X-Tracker-Timestamp"],
     )
     assert resp.status_code == 201
     data = resp.json()

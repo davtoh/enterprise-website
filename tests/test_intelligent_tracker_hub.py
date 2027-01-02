@@ -35,9 +35,12 @@ from .tracker.test_video_evidence import (
     test_video_evidence_register_tampered_hmac,
     test_video_evidence_stream_gateway_remote_proxy,
     test_video_evidence_stream_gateway_local_archived,
-    test_video_evidence_archive_action,
     test_video_evidence_upload_multipart,
     test_event_detail_view_renders_video_evidence,
+)
+
+from .tracker.test_video_evidence_archive import (
+    test_video_evidence_archive_action,
     test_video_evidence_corruption_auto_fallback_to_reference,
     test_video_evidence_forced_repair_from_reference,
 )

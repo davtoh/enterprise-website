@@ -1,15 +1,14 @@
-import hmac
 import json
 import logging
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..models import Camera, CameraStatus
 from ..serializers import CameraHeartbeatSerializer, CameraSerializer
-from ..security import get_tracker_secret_key, verify_hmac_signature, verify_timestamped_hmac
+from ..security import verify_timestamped_hmac
 from ._helpers import (
     get_signature_header,
     get_timestamp_header,
@@ -26,25 +25,16 @@ __all__ = [
 
 
 def _authenticate_heartbeat_request(request, signature_header: str, timestamp_header: str) -> Response | None:
-    """Validate authenticated session or HMAC signature (with optional timestamp replay check)."""
-    if request.user.is_authenticated:
-        return None
-    if not signature_header:
+    """Validate canonical timestamped HMAC signature for camera heartbeats."""
+    if not signature_header or not timestamp_header:
         return Response(
-            {"error": "Unauthorized", "detail": "HMAC signature or authenticated user required."},
+            {"error": "Unauthorized", "detail": "X-Tracker-Signature and X-Tracker-Timestamp headers required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    if timestamp_header:
-        valid = verify_timestamped_hmac(request.body, signature_header, timestamp_header=timestamp_header)
-    else:
-        expected_key = get_tracker_secret_key()
-        valid = verify_hmac_signature(request.body, signature_header) or hmac.compare_digest(
-            signature_header, expected_key
-        )
-    if valid:
+    if verify_timestamped_hmac(request.body, signature_header, timestamp_header=timestamp_header):
         return None
     return Response(
-        {"error": "Unauthorized", "detail": "Invalid HMAC signature."},
+        {"error": "Unauthorized", "detail": "Invalid or expired HMAC signature."},
         status=status.HTTP_401_UNAUTHORIZED,
     )
 
@@ -142,6 +132,6 @@ class CameraViewSet(viewsets.ModelViewSet):
 
     queryset = Camera.objects.select_related("site").all()
     serializer_class = CameraSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
     filterset_fields = ["site", "status", "is_active"]
     search_fields = ["camera_id", "name", "stream_url"]

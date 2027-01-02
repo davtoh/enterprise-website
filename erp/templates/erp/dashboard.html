@@ -321,7 +321,7 @@ document.addEventListener("DOMContentLoaded", function() {
           data: {
             labels: data.revenue_trend.labels,
             datasets: [{
-              label: '{% trans "Revenue ($)" %}',
+              label: '{% trans "Revenue ($)" as trans_erp_rev %}{{ trans_erp_rev|escapejs }}',
               data: data.revenue_trend.data,
               borderColor: '#2563eb',
               backgroundColor: 'rgba(37, 99, 235, 0.1)',
@@ -381,13 +381,13 @@ document.addEventListener("DOMContentLoaded", function() {
             labels: data.inventory_levels.labels,
             datasets: [
               {
-                label: '{% trans "Current Stock" %}',
+                label: '{% trans "Current Stock" as trans_erp_cur_stock %}{{ trans_erp_cur_stock|escapejs }}',
                 data: data.inventory_levels.current,
                 backgroundColor: '#16a34a',
                 borderRadius: 4
               },
               {
-                label: '{% trans "Reorder Threshold" %}',
+                label: '{% trans "Reorder Threshold" as trans_erp_reorder %}{{ trans_erp_reorder|escapejs }}',
                 data: data.inventory_levels.threshold,
                 backgroundColor: '#f59e0b',
                 borderRadius: 4

@@ -16,9 +16,6 @@ _LANGUAGE_LABELS: Dict[str, str] = {
 _DJANGO_CORE_APPS: Tuple[str, ...] = (
     "daphne",
     "unfold",
-    "unfold.contrib.filters",
-    "unfold.contrib.forms",
-    "unfold.contrib.import_export",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -26,6 +23,7 @@ _DJANGO_CORE_APPS: Tuple[str, ...] = (
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.sites",
+    "django.contrib.humanize",
 )
 
 _THIRD_PARTY_APPS: Tuple[str, ...] = (
@@ -46,6 +44,7 @@ _THIRD_PARTY_APPS: Tuple[str, ...] = (
     "wagtail_localize.locales",
     "wagtail.contrib.forms",
     "wagtail.contrib.redirects",
+    "wagtail.contrib.routable_page",
     "wagtail.embeds",
     "wagtail.sites",
     "wagtail.users",
@@ -128,11 +127,24 @@ def _render_base_header(manifest: SiteManifest) -> str:
         f"ROOT_URLCONF = '{pkg}.urls'\n"
         f"WSGI_APPLICATION = '{pkg}.wsgi.application'\n"
         f"ASGI_APPLICATION = '{pkg}.routing.application'\n"
-        "SITE_ID = 1\nDEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'\n\n"
+        "SITE_ID = 1\nDEFAULT_AUTO_FIELD = 'django.db.models.AutoField'\n\n"
         f"SITE_THEME = os.getenv('SITE_THEME', '{manifest.theme}')\n"
         f"ENABLE_LABS_PLUGINS = os.getenv('ENABLE_LABS_PLUGINS', '{labs_default}') == 'True'\n"
         "AVAILABLE_THEMES = ['bootstrap5', 'tailwind', 'minimal']\n\n"
     )
+
+
+_ROSETTA_SETTINGS_BLOCK = (
+    "ROSETTA_REQUIRES_AUTH = True\n"
+    "ROSETTA_ENABLE_TRANSLATION_SUGGESTIONS = True\n"
+    "ROSETTA_LANGUAGE_GROUPS = True\n"
+    "ROSETTA_SHOW_AT_ADMIN_PANEL = True\n"
+    "ROSETTA_STORAGE_CLASS = 'rosetta.storage.CacheRosettaStorage'\n"
+    "ROSETTA_SHOW_OCCURRENCES = True\n"
+    "ROSETTA_MESSAGES_PER_PAGE = 50\n\n\n"
+    "def ROSETTA_ACCESS_CONTROL_FUNCTION(user):\n"
+    "    return user.is_staff is True and user.is_active is True\n\n\n"
+)
 
 
 def _render_base_templates_and_i18n(manifest: SiteManifest) -> str:
@@ -146,7 +158,7 @@ def _render_base_templates_and_i18n(manifest: SiteManifest) -> str:
         "    'DIRS': [BASE_DIR / 'templates'],\n"
         "    'OPTIONS': {\n"
         "        'loaders': [\n"
-        "            'theme_management.template_loaders.ThemeTemplateLoader',\n"
+        "            'theme_management.loaders.ThemeTemplateLoader',\n"
         "            'django.template.loaders.filesystem.Loader',\n"
         "            'django.template.loaders.app_directories.Loader',\n"
         "        ],\n"
@@ -155,6 +167,7 @@ def _render_base_templates_and_i18n(manifest: SiteManifest) -> str:
         "            'django.template.context_processors.request',\n"
         "            'django.contrib.auth.context_processors.auth',\n"
         "            'django.contrib.messages.context_processors.messages',\n"
+        "            'django.template.context_processors.i18n',\n"
         "            'menu_management.context_processors.dynamic_menu',\n"
         "            'theme_management.context_processors.theme_context',\n"
         "        ],\n"
@@ -164,8 +177,9 @@ def _render_base_templates_and_i18n(manifest: SiteManifest) -> str:
         "USE_I18N = True\nUSE_TZ = True\n"
         "MESSAGE_TAGS = {messages.ERROR: 'danger'}\n"
         f"LANGUAGES = [\n{lang_lines}\n]\n"
-        "LOCALE_PATHS = [BASE_DIR / 'locale']\nROSETTA_MESSAGES_PER_PAGE = 50\n"
-        f"WAGTAIL_SITE_NAME = {manifest.display_name!r}\n"
+        "LOCALE_PATHS = [BASE_DIR / 'locale']\n"
+        + _ROSETTA_SETTINGS_BLOCK
+        + f"WAGTAIL_SITE_NAME = {manifest.display_name!r}\n"
         "WAGTAILADMIN_BASE_URL = os.getenv('WAGTAILADMIN_BASE_URL', '')\n"
         "WAGTAIL_I18N_ENABLED = True\nWAGTAIL_CONTENT_LANGUAGES = LANGUAGES\n"
         "WAGTAILSEARCH_BACKENDS = {'default': {'BACKEND': 'wagtail.search.backends.database'}}\n"
@@ -192,12 +206,18 @@ def render_settings_storage(manifest: SiteManifest) -> str:
         f"import os\nimport sys\nfrom {pkg}.settings.base import BASE_DIR\n\n"
         f"USE_SQLITE = os.getenv('USE_SQLITE', '{sqlite_default}') == 'True'\n"
         "if USE_SQLITE:\n"
-        "    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}\n"
+        "    DATABASES = {'default': {\n"
+        "        'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3',\n"
+        "        'OPTIONS': {'timeout': 20, 'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;'},\n"
+        "    }}\n"
         "else:\n"
+        "    _raw_conn_max_age = os.getenv('DB_CONN_MAX_AGE', '60').strip()\n"
+        "    DB_CONN_MAX_AGE = int(_raw_conn_max_age) if _raw_conn_max_age else 60\n"
         "    DATABASES = {'default': {\n"
         f"        'ENGINE': os.getenv('DB_ENGINE', '{engine}'), 'NAME': os.getenv('DB_NAME', '{pkg}'),\n"
         "        'USER': os.getenv('DB_USER', ''), 'PASSWORD': os.getenv('DB_PASSWORD', ''),\n"
         "        'HOST': os.getenv('DB_HOST', ''), 'PORT': os.getenv('DB_PORT', ''),\n"
+        "        'CONN_MAX_AGE': DB_CONN_MAX_AGE,\n"
         "    }}\n\n"
         "STATIC_URL = '/static/'\nSTATIC_ROOT = BASE_DIR / 'staticfiles'\n"
         "STATICFILES_DIRS = [BASE_DIR / 'static']\n"
@@ -229,14 +249,35 @@ def render_settings_security(manifest: SiteManifest) -> str:
         "    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},\n"
         "    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},\n"
         "]\n"
-        "X_FRAME_OPTIONS = 'SAMEORIGIN'\nSECURE_CONTENT_TYPE_NOSNIFF = True\n"
+        "X_FRAME_OPTIONS = os.getenv('X_FRAME_OPTIONS', 'DENY')\n"
+        "SECURE_CONTENT_TYPE_NOSNIFF = True\n"
+        "SECURE_REFERRER_POLICY = os.getenv('SECURE_REFERRER_POLICY', 'strict-origin-when-cross-origin')\n"
         "CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]\n"
         "if not DEBUG:\n"
-        "    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'True') == 'True'\n"
-        "    SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'True') == 'True'\n"
-        "    CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'True') == 'True'\n"
+        "    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'True').lower() in ('true', '1', 't')\n"
+        "    SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'True').lower() in ('true', '1', 't')\n"
+        "    CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'True').lower() in ('true', '1', 't')\n"
+        "    SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000'))\n"
+        "    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'True').lower() in ('true', '1', 't')\n"
+        "    SECURE_HSTS_PRELOAD = os.getenv('SECURE_HSTS_PRELOAD', 'True').lower() in ('true', '1', 't')\n"
         "    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n"
+        "else:\n"
+        "    SECURE_SSL_REDIRECT = False\n"
+        "    SESSION_COOKIE_SECURE = False\n"
+        "    CSRF_COOKIE_SECURE = False\n"
+        "    SECURE_HSTS_SECONDS = 0\n"
+        "    SECURE_HSTS_INCLUDE_SUBDOMAINS = False\n"
+        "    SECURE_HSTS_PRELOAD = False\n"
     )
+
+
+_LOGGING_SETTINGS_BLOCK = (
+    "LOGGING = {\n    'version': 1, 'disable_existing_loggers': False,\n"
+    "    'formatters': {'verbose': {'format': '%(levelname)s %(asctime)s %(module)s %(process)d %(thread)d %(message)s'}, 'simple': {'format': '%(levelname)s %(message)s'}},\n"
+    "    'filters': {'require_debug_true': {'()': 'django.utils.log.RequireDebugTrue'}},\n"
+    "    'handlers': {'null': {'level': 'DEBUG', 'class': 'logging.NullHandler'}, 'console': {'level': 'DEBUG', 'class': 'logging.StreamHandler', 'formatter': 'simple'}, 'mail_admins': {'level': 'ERROR', 'class': 'django.utils.log.AdminEmailHandler', 'filters': []}},\n"
+    "    'loggers': {'django': {'handlers': ['console'], 'propagate': True, 'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO')}, 'django.request': {'handlers': ['console', 'mail_admins'], 'level': 'ERROR', 'propagate': False}},\n}\n"
+)
 
 
 def render_settings_integrations(manifest: SiteManifest) -> str:
@@ -244,30 +285,29 @@ def render_settings_integrations(manifest: SiteManifest) -> str:
     pkg = manifest.project_name
     beat_entries: List[str] = []
     if "crm" in manifest.plugins:
-        beat_entries.append("    'process-email-sequences': {'task': 'crm.tasks.process_email_sequences', 'schedule': 300.0},")
+        beat_entries.append("    'process-email-sequences': {'task': 'crm.process_email_sequences', 'schedule': 300.0},")
     if "erp" in manifest.plugins:
-        beat_entries.append("    'check-low-stock-alerts': {'task': 'erp.tasks.check_low_stock_alerts', 'schedule': 3600.0},")
+        beat_entries.append("    'check-low-stock-alerts': {'task': 'erp.check_low_stock_alerts', 'schedule': 3600.0},")
     beat_block = "\n".join(beat_entries)
     return (
         f'"""Integrations configuration for {pkg}."""\n\n'
         f"import os\nimport sys\nfrom {pkg}.settings.storage import REDIS_URL\n\n"
         "EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'\n"
-        "REST_FRAMEWORK = {\n"
+        + _LOGGING_SETTINGS_BLOCK
+        + "REST_FRAMEWORK = {\n"
         "    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.DjangoModelPermissionsOrAnonReadOnly'],\n"
         "    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',\n"
         "    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],\n"
-        "    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n"
-        "    'PAGE_SIZE': 10,\n"
-        "}\n"
-        "SPECTACULAR_SETTINGS = {\n"
-        f"    'TITLE': {manifest.display_name!r} + ' API',\n"
-        f"    'DESCRIPTION': {manifest.description!r}, 'VERSION': '1.0.0',\n"
-        "}\n"
+        "    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n    'PAGE_SIZE': 10,\n}\n"
+        f"SPECTACULAR_SETTINGS = {{\n    'TITLE': {manifest.display_name!r} + ' API',\n"
+        f"    'DESCRIPTION': {manifest.description!r}, 'VERSION': '1.0.0',\n}}\n"
         "CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', REDIS_URL)\n"
         "CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', REDIS_URL)\n"
         "CELERY_TASK_ALWAYS_EAGER = os.getenv('CELERY_TASK_ALWAYS_EAGER', 'False') == 'True' or 'pytest' in sys.modules or 'test' in sys.argv\n"
         f"CELERY_BEAT_SCHEDULE = {{\n{beat_block}\n}}\n"
-        "INTELLIGENT_TRACKER_SECRET_KEY = os.getenv('INTELLIGENT_TRACKER_SECRET_KEY', '')\n"
+        "INTELLIGENT_TRACKER_BASE_URL = os.getenv('INTELLIGENT_TRACKER_BASE_URL', '').strip().rstrip('/')\n"
+        "INTELLIGENT_TRACKER_SECRET_KEY = os.getenv('INTELLIGENT_TRACKER_SECRET_KEY', '').strip()\n"
+        "INTELLIGENT_TRACKER_ALLOWED_HOSTS = [h.strip() for h in os.getenv('INTELLIGENT_TRACKER_ALLOWED_HOSTS', '').split(',') if h.strip()]\n"
     )
 
 

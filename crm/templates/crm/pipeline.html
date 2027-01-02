@@ -142,12 +142,12 @@
         // Reload to update column headers, counters, and stage values cleanly
         window.location.reload();
       } else {
-        alert("{% trans 'Failed to update deal stage. Please try again.' %}");
+        alert("{% trans 'Failed to update deal stage. Please try again.' as trans_stage_err %}{{ trans_stage_err|escapejs }}");
       }
     })
     .catch(err => {
       console.error(err);
-      alert("{% trans 'Network error occurred while moving deal.' %}");
+      alert("{% trans 'Network error occurred while moving deal.' as trans_move_err %}{{ trans_move_err|escapejs }}");
     });
   }
 </script>

@@ -3,10 +3,22 @@
 <div class="card shadow-sm border-0 mb-4 bg-dark text-white">
   <div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
     <div class="d-flex align-items-center gap-2">
-      <span class="badge bg-danger d-inline-flex align-items-center gap-1 px-2 py-1">
-        <span class="spinner-grow spinner-grow-sm text-light soc-live-dot" role="status"></span>
-        <span class="small fw-bold">LIVE SOC FEED</span>
-      </span>
+      {% if tracker_status.mode == 'live' %}
+        <span class="badge bg-success d-inline-flex align-items-center gap-1 px-2 py-1" id="trackerStatusBadge" data-mode="live" data-configured="{{ tracker_status.base_url_configured|yesno:'true,false' }}" data-base-url="{{ tracker_status.base_url|default:'' }}">
+          <span class="spinner-grow spinner-grow-sm text-light soc-live-dot" role="status" id="trackerStatusDot"></span>
+          <span class="small fw-bold" id="trackerStatusText">{% trans "LIVE" %}</span>
+        </span>
+      {% elif tracker_status.mode == 'mixed' %}
+        <span class="badge bg-warning text-dark d-inline-flex align-items-center gap-1 px-2 py-1" id="trackerStatusBadge" data-mode="mixed" data-configured="{{ tracker_status.base_url_configured|yesno:'true,false' }}" data-base-url="{{ tracker_status.base_url|default:'' }}">
+          <i class="fa fa-exclamation-triangle" id="trackerStatusDot"></i>
+          <span class="small fw-bold" id="trackerStatusText">{% trans "DEGRADED" %}</span>
+        </span>
+      {% else %}
+        <span class="badge bg-secondary d-inline-flex align-items-center gap-1 px-2 py-1" id="trackerStatusBadge" data-mode="simulated" data-configured="{{ tracker_status.base_url_configured|yesno:'true,false' }}" data-base-url="{{ tracker_status.base_url|default:'' }}">
+          <i class="fa fa-flask" id="trackerStatusDot"></i>
+          <span class="small fw-bold" id="trackerStatusText">{% trans "SIM" %}</span>
+        </span>
+      {% endif %}
       <h6 class="mb-0 fw-bold text-light ms-1">
         <i class="fa fa-desktop me-1 text-info"></i>{% trans "Multi-Camera Surveillance Matrix" %}
       </h6>
@@ -28,7 +40,7 @@
       </form>
 
       <!-- Matrix Layout Switcher -->
-      <div class="btn-group btn-group-sm" role="group" aria-label="Grid Layout">
+      <div class="btn-group btn-group-sm" role="group" aria-label="{% trans 'Grid Layout' %}">
         <a href="?layout=solo{% if selected_site_id %}&site_id={{ selected_site_id }}{% endif %}"
            class="btn btn-outline-secondary {% if layout_mode == 'solo' %}active text-white border-primary bg-primary{% endif %}" title="{% trans 'Solo View (1 Camera)' %}">
           <i class="fa fa-square"></i>
@@ -53,5 +65,23 @@
         <i class="fa fa-bolt me-1"></i>{% trans "Simulate Intrusion" %}
       </button>
     </div>
+  </div>
+  <div class="card-footer bg-black bg-opacity-25 border-top border-secondary px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" id="trackerStatusBanner" role="status" aria-live="polite">
+    <small class="text-light text-opacity-75" id="trackerStatusDetail">
+      {% if tracker_status.base_url_invalid %}
+        {% trans "INTELLIGENT_TRACKER_BASE_URL is invalid or blocked; showing simulated fallback." %}
+      {% elif tracker_status.mode == 'live' and tracker_status.base_url_configured %}
+        {% blocktrans with url=tracker_status.base_url %}Connected target: {{ url }}{% endblocktrans %}
+      {% elif tracker_status.mode == 'live' %}
+        {% trans "Per-camera edge stream URLs configured." %}
+      {% elif tracker_status.mode == 'mixed' %}
+        {% trans "Mixed mode: some cameras use remote edge URLs while others use simulated fallback." %}
+      {% else %}
+        {% trans "Simulated mode: set INTELLIGENT_TRACKER_BASE_URL or a per-camera stream URL to connect a live tracker node." %}
+      {% endif %}
+    </small>
+    <button type="button" class="btn btn-outline-light btn-sm" id="btnRetryTrackerFeeds" onclick="retryAllCameraFeeds()">
+      <i class="fa fa-refresh me-1"></i>{% trans "Retry Live Feed" %}
+    </button>
   </div>
 </div>

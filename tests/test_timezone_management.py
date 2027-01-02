@@ -77,3 +77,16 @@ class TestTimezoneManagement:
 
         current_tz = str(timezone.get_current_timezone())
         assert "Tokyo" in current_tz
+
+    @pytest.mark.parametrize("bad_next", ["https://evil.example/phish", "//evil.example/phish"])
+    def test_set_timezone_rejects_unsafe_next_redirect(self, client, bad_next):
+        url = reverse("timezone_management:set_timezone")
+        response = client.post(url, {"timezone": "UTC", "next": bad_next})
+        assert response.status_code == 302
+        assert response["Location"] == "/"
+
+    def test_set_timezone_allows_safe_relative_next_redirect(self, client):
+        url = reverse("timezone_management:set_timezone")
+        response = client.post(url, {"timezone": "UTC", "next": "/tz/set/"})
+        assert response.status_code == 302
+        assert response["Location"] == "/tz/set/"

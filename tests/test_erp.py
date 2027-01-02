@@ -32,6 +32,7 @@ from .erp.test_products_and_inventory import (
     test_stock_movement_in_updates_current_stock,
     test_stock_movement_out_decrements_current_stock,
     test_stock_movement_return_and_adjustment,
+    test_stock_movement_save_rolls_back_on_product_update_failure,
     test_check_low_stock_alerts,
     test_product_crud_views,
     test_stock_movement_views,
@@ -42,4 +43,6 @@ from .erp.test_invoices_and_pdf import (
     test_generate_invoice_pdf,
     test_send_invoice_email_task,
     test_invoice_views,
+    test_invoice_save_retries_on_number_collision,
+    test_invoice_save_reraises_after_max_collisions,
 )

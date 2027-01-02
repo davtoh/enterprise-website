@@ -10,10 +10,11 @@ import sys
 from enterprise_website.settings.base import KEYS, TIME_ZONE
 from enterprise_website.settings.storage import REDIS_URL
 
-# for testing mailing
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-EMAIL_HOST = 'localhost'
-EMAIL_PORT = '1025'
+# Email backend configuration (strictly env-driven; no hardcoded localhost/port fallback)
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+_raw_email_port = os.getenv('EMAIL_PORT', '').strip()
+EMAIL_PORT = int(_raw_email_port) if _raw_email_port.isdigit() else 0
 
 # logging  https://docs.djangoproject.com/en/dev/topics/logging/
 LOGGING = {
@@ -59,7 +60,7 @@ LOGGING = {
             'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
         },
         'django.request': {
-            'handlers': ['mail_admins'],
+            'handlers': ['console', 'mail_admins'],
             'level': 'ERROR',
             'propagate': False,
         },
@@ -119,8 +120,22 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # Intelligent Tracker Edge AI Microservice Integration
+# Leave INTELLIGENT_TRACKER_BASE_URL empty to keep demo/per-camera URLs only.
+INTELLIGENT_TRACKER_BASE_URL = os.getenv(
+    "INTELLIGENT_TRACKER_BASE_URL",
+    "",
+).strip().rstrip("/")
+# Always set INTELLIGENT_TRACKER_SECRET_KEY via environment or keys.json in production.
+# Fails closed to "" when unset so HMAC verification rejects unsigned/misconfigured requests.
 INTELLIGENT_TRACKER_SECRET_KEY = os.getenv(
     "INTELLIGENT_TRACKER_SECRET_KEY",
-    KEYS.get("INTELLIGENT_TRACKER_SECRET_KEY", "tracker-secret-key-change-in-production-hmac-sha256"),
-)
+    KEYS.get("INTELLIGENT_TRACKER_SECRET_KEY", ""),
+).strip()
+# Optional comma-separated allowlist of trusted private/LAN edge tracker hosts, IPs, or CIDRs
+# (e.g. "192.168.10.20,10.0.0.0/24,edge.local"). Metadata endpoints remain blocked unconditionally.
+INTELLIGENT_TRACKER_ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("INTELLIGENT_TRACKER_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
 

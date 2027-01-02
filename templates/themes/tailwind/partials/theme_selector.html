@@ -1,10 +1,11 @@
 {% load i18n %}
-<div class="relative" x-data="{ open: false }">
+<div class="relative flex-shrink-0" x-data="{ open: false }">
   <button 
     @click="open = !open" 
     @click.away="open = false" 
     type="button" 
-    class="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none"
+    :aria-expanded="open.toString()"
+    class="inline-flex items-center whitespace-nowrap px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none"
     title="{% trans 'Switch CSS Framework' %}">
     <i class="{{ current_theme_icon }} mr-2 text-brand-600"></i>
     <span>{{ current_theme_label }}</span>

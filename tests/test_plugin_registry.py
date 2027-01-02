@@ -222,18 +222,22 @@ class TestAppPluginV2AndGating:
 
     def test_plugin_gating_middleware_returns_404_when_disabled(self, rf):
         middleware = PluginGatingMiddleware(lambda req: HttpResponse("ok"))
+        staff = User(username="crm_staff", is_active=True, is_staff=True)
 
         enabled_req = rf.get("/crm/")
+        enabled_req.user = staff
         assert middleware(enabled_req).status_code == 200
 
         PluginState.objects.create(slug="crm", is_enabled=False)
 
         disabled_req = rf.get("/crm/contacts/")
+        disabled_req.user = staff
         with pytest.raises(Http404):
             middleware(disabled_req)
 
         lang_prefixed_req = rf.get("/en/crm/contacts/")
         lang_prefixed_req.LANGUAGE_CODE = "en"
+        lang_prefixed_req.user = staff
         with pytest.raises(Http404):
             middleware(lang_prefixed_req)
 

@@ -4,7 +4,7 @@ import uuid
 from django.db.models import Count
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -155,6 +155,7 @@ class SecurityEventViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = SecurityEvent.objects.select_related("site", "resolved_by").all()
     serializer_class = SecurityEventSerializer
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -188,6 +189,7 @@ class SecurityAuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = SecurityAuditLog.objects.all()
     serializer_class = SecurityAuditLogSerializer
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
 
 class SecurityStatsApiView(APIView):
@@ -195,7 +197,7 @@ class SecurityStatsApiView(APIView):
     Aggregated KPIs and event metrics for security operations center dashboards.
     """
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, *args, **kwargs):
         total_events = SecurityEvent.objects.count()
